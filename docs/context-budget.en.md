@@ -76,7 +76,7 @@ With the fix `prompt + max_tokens ≈ 995,904`, matching the level of every earl
 
 - `tests/host/conversion.spec.ts`: `context budget replay anchors` covers the anchor projection after pruning (1,899,034 → 789,863), the recalculation after user messages (→ 789,946), unchanged results when the anchor still matches, fallback to `ceil(chars/4)` for edited content / missing `contextChars`, and the floor when the projection is lower than char density.
 - `tests/host/adapter.spec.ts`: `bounds max_tokens after %s instead of clamping a short request to one token` updates the `max_tokens` assertions for compaction/pruning/system/tools/response/legacy: the first four keep the anchor and subtract the pruned character delta (still far above 1 token), while edited responses and legacy records keep the density fallback. The new test `clamps max_tokens from the replayed usage anchor after pruning a CJK-heavy context` uses a 1,000,000-window / 384,000-output model, simulates a 1,942,408 → 1,899,034 char prune, and asserts the gateway receives `max_tokens: 206_041`.
-- Full verification: `npm run verify` (build, typecheck, source policy, all tests, load/install checks, and packed tarball comparison).
+- Full verification: `pnpm check` (build, typecheck, source policy, all tests, load/install checks, and packed tarball comparison).
 
 ## 5. Troubleshooting and known limits
 
@@ -89,4 +89,4 @@ With the fix `prompt + max_tokens ≈ 995,904`, matching the level of every earl
 
 - DeepSeek Harness discussion [#9434](https://github.com/deepseek-ai/deepseek-harness/discussions/9434): independent reproduction of the upstream 400 when `prompt_tokens + max_tokens > 2^20`, and a direct replay in which the same request body returns 200 once `max_tokens` is clamped to the remaining room.
 - OpenCode issues [#50761](https://github.com/anomalyco/opencode/issues/50761), [#43797](https://github.com/anomalyco/opencode/issues/43797), [#43751](https://github.com/anomalyco/opencode/issues/43751): route-dependent context/output limits on OpenCode Go and the 31-byte error body.
-- This repository's issue [#185](https://github.com/Duskriver/dsh-opencode-go/issues/185).
+- Upstream issue [#185](https://github.com/Duskriver/dsh-opencode-go/issues/185).

@@ -1344,16 +1344,16 @@ describe('profile forms and live configuration', () => {
         }
       }
     }
-    for (const version of ['4.2.0', '4.2.1', '4.2.2-alpha.3', '4.2.2-alpha.4', '4.2.2']) {
+    for (const version of ['4.2.0', '4.2.1', '4.2.2-alpha.3', '4.2.2-alpha.4', '4.2.2', '4.3.0']) {
       expect(satisfies(version, pkg.peerDependencies['@deepseek-ai/cordis']), `cordis@${version}`).toBe(true)
     }
-    for (const version of ['4.1.0', '4.2.2-alpha.2', '4.3.0-alpha.1', '4.3.0']) {
+    for (const version of ['4.1.0', '4.2.2-alpha.2', '4.3.0-alpha.1', '4.4.0']) {
       expect(satisfies(version, pkg.peerDependencies['@deepseek-ai/cordis']), `cordis@${version}`).toBe(false)
     }
-    for (const version of ['3.20.0', '3.20.1', '3.20.2-alpha.3', '3.20.2-alpha.4', '3.20.2']) {
+    for (const version of ['3.20.0', '3.20.1', '3.20.2-alpha.3', '3.20.2-alpha.4', '3.20.2', '3.21.0']) {
       expect(satisfies(version, pkg.peerDependencies['@deepseek-ai/schemastery']), `schemastery@${version}`).toBe(true)
     }
-    for (const version of ['3.19.0', '3.20.2-alpha.2', '3.21.0-alpha.1', '3.21.0']) {
+    for (const version of ['3.19.0', '3.20.2-alpha.2', '3.21.0-alpha.1', '3.22.0']) {
       expect(satisfies(version, pkg.peerDependencies['@deepseek-ai/schemastery']), `schemastery@${version}`).toBe(false)
     }
     for (const entry of ['.', './client']) {

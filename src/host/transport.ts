@@ -32,12 +32,18 @@ export function bareHostConnector(connector: buildConnector.connector): buildCon
 const socksProxyConnector = bareHostConnector(buildConnector({ timeout: 10_000 }))
 const goOrigin = new URL(DEFAULT_BASE_URL).origin
 
+// Node types pin undici-types 7, while the external transport uses Undici 8.
+// Dispatcher1Wrapper exposes the Node fetch ABI across that boundary.
+function asFetchDispatcher(dispatcher: Dispatcher1Wrapper | undefined): RequestInit['dispatcher'] {
+  return dispatcher as unknown as RequestInit['dispatcher']
+}
+
 export class ProxyTransport {
-  private current: { address: string; dispatcher: Dispatcher } | undefined
+  private current: { address: string; dispatcher: Dispatcher1Wrapper } | undefined
   private readonly retired = new Set<Dispatcher>()
   private disposed = false
 
-  dispatcherFor(raw?: string): Dispatcher | undefined {
+  dispatcherFor(raw?: string): Dispatcher1Wrapper | undefined {
     if (this.disposed) throw new Error('OpenCode Go proxy transport is disposed')
     const address = assertProxyURL(raw)
     if (!address) { this.retire(); return undefined }
@@ -58,7 +64,7 @@ export class ProxyTransport {
     const address = assertProxyURL(raw)
     if (!address) { this.retire(); return undefined }
     return async (input, init) => {
-      const options: RequestInit & { dispatcher?: Dispatcher } = { ...init, dispatcher: this.dispatcherFor(address) }
+      const options: RequestInit = { ...init, dispatcher: asFetchDispatcher(this.dispatcherFor(address)) }
       return globalThis.fetch(input, options)
     }
   }
@@ -71,8 +77,8 @@ export class ProxyTransport {
     // Undici's v1 wrapper sets allowH2=false and supports both Node 24 and 26 fetch.
     // Keep the host's dispatcher (including its proxy settings) and connection pool.
     return (input, init) => {
-      const options: RequestInit & { dispatcher: Dispatcher } = {
-        ...init, dispatcher: new Dispatcher1Wrapper(getGlobalDispatcher()),
+      const options: RequestInit = {
+        ...init, dispatcher: asFetchDispatcher(new Dispatcher1Wrapper(getGlobalDispatcher())),
       }
       return globalThis.fetch(input, options)
     }

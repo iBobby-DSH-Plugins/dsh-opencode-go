@@ -1,7 +1,5 @@
 node_modules/
-/lib/
 *.tgz
-!/dsh-opencode-go-*.tgz
 coverage/
 .env
 video/out/

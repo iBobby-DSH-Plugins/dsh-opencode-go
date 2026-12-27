@@ -76,7 +76,7 @@ HTTP 400 [400001] The request is invalid: request parameters are malformed. Plea
 
 - `tests/host/conversion.spec.ts`：`context budget replay anchors` 覆盖修剪后锚点外推（1,899,034 → 789,863）、加用户消息后的重算（→ 789,946）、锚点仍相等时结果不变、编辑内容/缺少 `contextChars` 回退到 `ceil(chars/4)`、锚点外推低于下限时取 `ceil(chars/4)`。
 - `tests/host/adapter.spec.ts`：`bounds max_tokens after %s instead of clamping a short request to one token` 更新了 compaction/pruning/system/tools/response/legacy 六种变化下短请求的 `max_tokens` 断言：前四种保留锚点并扣除字符差（仍远大于 1 token），后两种继续回退到字符密度估算；新增 `clamps max_tokens from the replayed usage anchor after pruning a CJK-heavy context`，用 1,000,000 窗口 / 384,000 输出模型，模拟 1,942,408 → 1,899,034 字符的修剪，断言发往网关的 `max_tokens` 为 206,041。
-- 全量检查：`npm run verify`（编译、类型检查、源码策略、全部测试、加载/安装与离线包比对）。
+- 全量检查：`pnpm check`（编译、类型检查、源码策略、全部测试、加载/安装与离线包比对）。
 
 ## 5. 排障与已知边界
 
@@ -89,4 +89,4 @@ HTTP 400 [400001] The request is invalid: request parameters are malformed. Plea
 
 - DeepSeek Harness 讨论 [#9434](https://github.com/deepseek-ai/deepseek-harness/discussions/9434)：`prompt_tokens + max_tokens > 2^20` 时上游 400 的独立复现与直接回放（同一请求体把 `max_tokens` 夹到剩余空间后返回 200）。
 - OpenCode 问题 [#50761](https://github.com/anomalyco/opencode/issues/50761)、[#43797](https://github.com/anomalyco/opencode/issues/43797)、[#43751](https://github.com/anomalyco/opencode/issues/43751)：OpenCode Go 路由相关的上下文/输出上限差异与 31 字节错误体。
-- 本仓库 issue [#185](https://github.com/Duskriver/dsh-opencode-go/issues/185)。
+- 上游 issue [#185](https://github.com/Duskriver/dsh-opencode-go/issues/185)。

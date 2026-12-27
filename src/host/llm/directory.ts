@@ -52,7 +52,16 @@ function positiveInteger(value: unknown, field: string): number {
 export function modelBaseURL(api: Api, baseURL: string, declared?: unknown): string {
   const base = assertBaseURL(baseURL)
   if (base !== DEFAULT_BASE_URL) return base
-  if (typeof declared === 'string') return assertBaseURL(declared)
+  // The directory is untrusted even when restored from the local cache.
+  // It may select a protocol path, never a new recipient for the API key.
+  if (declared !== undefined) {
+    if (typeof declared !== 'string') throw new Error('invalid protocol endpoint')
+    const endpoint = assertBaseURL(declared)
+    if (new URL(endpoint).origin !== new URL(base).origin) {
+      throw new Error('protocol endpoint must match the official OpenCode Go HTTPS origin')
+    }
+    return endpoint
+  }
   const path = api === 'messages' ? 'anthropic/v1'
     : api === 'generate-content' || api === 'interactions' ? 'google/v1beta' : 'openai/v1'
   return new URL(path, base).href

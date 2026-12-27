@@ -1,45 +1,16 @@
 # 开发与维护
 
-## 开发与验证
-
-本地开发和发布使用 [`.nvmrc`](../.nvmrc) 指定的 Node.js 26.15.1。在仓库根目录运行 `nvm install` 即可安装并切换版本。CI 在 Node.js 24.22.3 和 26.15.1 上验证构建、测试和插件安装。宿主代码以 Node.js 24 为编译目标，使用 `@types/node` 24.x。
-
-开发依赖锁定 DSH `0.3.0-rc.4` 和 Cordis `4.2.1`。CI 分别在 DSH `0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.4`、`0.4.0-alpha.1` 和 `0.4.0-alpha.2` 上安装并验证打包产物。插件要求 Node.js `^24.22.3 || >=26.13.1`。
-
-DSH 兼容范围按次版本维护。当前支持 0.3.x（从 0.3.0-rc.1 起）和 0.4.x（从 0.4.0-alpha.1 起）。同系列新版可直接补充 CI 验证，无需为了更新版本列表重新发包。升级到 0.5 系列前应先验证接口，再同步调整 `engines.dsh`、DSH 的 `peerDependencies` 和客户端版本说明。
-
-类型检查、声明生成和源码检查均使用 TypeScript 7。`rolldown-plugin-dts` 通过 `tsgo` 生成声明，Rolldown 分别打包宿主和客户端的两个入口。`npm run check:types` 检查这两个入口的公开类型，`npm run check:hygiene` 通过 `typescript/sync` 和 `typescript/ast` 检查源码。
+目标为 DSH `0.4.0-rc.1`。开发使用 [Node.js](../.nvmrc) 和 package.json 指定的 pnpm。CI 在 Linux 和 Windows 上检查 Node.js 24.22.3 和 26.15.1。宿主和浏览器分别使用 tsconfig.host.json 和 tsconfig.client.json，运行包由 tsdown 构建。
 
 ```sh
-npm ci --strict-peer-deps
-npm run verify:built
+pnpm install --frozen-lockfile
+pnpm build:runtime
+pnpm check
 ```
 
-`npm ci` 会自动生成 `lib/`，Git 忽略这个目录。`npm run verify:built` 复用刚生成的构建，执行类型检查、代码分层和双语词条等一致性检查、全量测试、插件加载验证和打包文件清单检查。修改源码后运行 `npm run verify` 会先重新构建。
+仅在修改运行源码后重新生成 lib。检查已有产物时直接运行 `pnpm check`，以便发现遗漏的产物。它包含类型检查、源码检查、测试和分发检查。单独运行 `pnpm check:dist` 可校验独立重建与安装包。开发时可用 `pnpm verify:installed` 验证加载，用 `pnpm verify:headless <consumer>` 验证无界面启动。后者需要在指定隔离目录预装官方 DSH CLI 和本插件。
 
-根目录只保留已发布版本的离线安装包，普通开发提交和 PR 不再逐次刷新 `.tgz`。仅在准备发版提交 / 打 release tag 时，运行以下命令更新并核对根目录 `.tgz`：
-
-```sh
-npm run pack:release
-npm run check:pack:release
-```
-
-`check:pack:release` 会重新构建，核对安装包内的文件清单，并逐字节比对根目录离线包与当前构建产物。
-
-## 合并后复用验证结果
-
-PR 和手动触发的 Verify 都会运行完整测试矩阵和安装检查。PR 通过时，`verify-complete` 的步骤名会记录 PR 编号和实际测试的临时合并提交。
-
-推送到 `main` 后，Verify 会查找引入该提交的已合并 PR，核对最近一次对应的 Verify 运行、成功的汇总步骤、临时合并提交的两个父提交，以及它和主线提交的 Git 文件树。全部匹配时，主线跳过重复的矩阵和安装检查，在汇总中链接到原始运行。主线仍为该提交生成独立的 Verify 记录，供 Publish 校验。
-
-直接推送、缺少记录、文件树变化或 GitHub API 查询失败都会触发全量验证。需要主动重新验证时，可运行 `gh workflow run verify.yml --ref main`。手动运行不会替代 Publish 要求的主线推送记录。
-
-## 发布
-
-1. 同步更新 `package.json`、`package-lock.json`、`src/client/build-info.ts` 和中英文 README 中的版本号及安装包路径。已发布的版本请保留原有内容，使用新版本号打包。
-2. 在发版提交上运行 `npm run pack:release`、`npm run check:pack:release` 和 `npm run verify:built`，提交版本号变更与新版离线包。通过 PR 合入 `main`，等待该提交的 Verify 全部通过。普通开发 PR 仅在临时目录打包验证，当 PR 变更版本号或根目录 `.tgz` 时 Verify 会自动执行 `--verify-tracked`，发布流水线也会再次校验根目录离线包与当前构建逐字节一致。
-3. 在该提交上创建与版本一致的 `vX.Y.Z` 标签。先将同一份 `.tgz` 上传到 GitHub Release 草稿，再发布正式版本。Publish 会核对附件摘要和该提交在 `main` 上的 Verify 结果，然后将已验证的离线包发布到 npm。
-4. 如需重试，可重新运行 Publish，或执行 `gh workflow run publish.yml --ref vX.Y.Z`。已发布的版本仅在 npm 上的文件摘要一致时跳过。分支、预发布版本和缺少安装包的 Release 均无法发布。
+Git 安装直接加载随源码提交的 lib。离线交付用 `pnpm pack --pack-destination <输出目录>`，安装时选择该文件的完整路径。ADB 工具默认读取本仓 outputs 下的版本包，也可用 `DSH_GO_TARBALL` 指定文件。此 fork 没有自动发布到上游 npm 包的流程。
 
 ## 架构设计与工作原理
 
@@ -111,7 +82,7 @@ WebSocket 使用 Responses 帧和 `store: false`。SDK 检查上下文前缀，�
 
 插件保留历史图片。图片以 Base64 内嵌时，体积通常增加约三分之一。实测 Go 的 `deepseek-v4.1-flash` 每次请求最多接受 999 张图片，HTTP 网关报告请求体上限为 64 MiB。不同模型或网关的限制可能变化。遇到 HTTP 413 或图片数量超限时，请减少附件、缩小图片或压缩会话后重试。
 
-运行 `npm test -- tests/host/websocket.spec.ts --reporter=verbose` 可在本地复现三轮传输对比。测试只统计模拟网关收到的 JSON 请求体字节数，不含传输头、TLS 或压缩开销。它不衡量真实网关的首字延迟，也不会消耗 Go 额度。
+运行 `pnpm test tests/host/websocket.spec.ts --reporter=verbose` 可在本地复现三轮传输对比。测试只统计模拟网关收到的 JSON 请求体字节数，不含传输头、TLS 或压缩开销。它不衡量真实网关的首字延迟，也不会消耗 Go 额度。
 
 在本版测试中，初始用户消息为 16 KiB 的 ASCII 文本。HTTP SSE 三轮请求体依次为 16,618、16,820 和 17,022 字节。WebSocket 三轮依次为 16,629、283 和 283 字节。一次握手后复用两次，共两次增量上传，未发生回退或重复请求。
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { resolve } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { runInNewContext } from 'node:vm'
 
 const consumer = process.argv[2]
@@ -11,6 +11,11 @@ if (consumer === undefined || consumer.trim() === '') {
 }
 
 const require = createRequire(resolve(consumer, 'package.json'))
+const storeRequire = createRequire(require.resolve('@deepseek-ai/dsh-client-store'))
+for (const module of ['zustand/vanilla', 'zustand/middleware', 'immer']) {
+  assert.ok(realpathSync(storeRequire.resolve(module)).startsWith(realpathSync(consumer) + sep),
+    'Client store dependency must resolve inside the consumer: ' + module)
+}
 const { Context, Service } = require('@deepseek-ai/cordis')
 const { version } = require('@deepseek-ai/dsh-llm/package.json')
 const key = name => 'remote' + (version.startsWith('0.4.') ? ':' : '.') + name
@@ -21,7 +26,12 @@ const window = { __ModuleLoader__: { load: entry => { registration = entry } } }
 runInNewContext(readFileSync(require.resolve('dsh-opencode-go/client'), 'utf8'), {
   window, console, setTimeout, clearTimeout, setInterval, clearInterval, navigator, URL, AbortController, TextEncoder, TextDecoder,
 })
-const client = registration.factory(id => id === '@deepseek-ai/dsh-client-ui-primitives/client' ? {} : require(id))
+assert.equal(registration?.id, 'dsh-opencode-go')
+const client = registration.factory(id => {
+  if (id === '@deepseek-ai/dsh-client-ui-primitives/client') return {}
+  assert.ok(['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-store'].includes(id), 'Unexpected client external: ' + id)
+  return require(id)
+})
 
 let mounted = false
 class FakeRemote extends Service {

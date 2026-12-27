@@ -28,8 +28,6 @@ function cssExports(path) {
   return stylesheets.get(path)
 }
 
-let buildInfo
-
 function objectOf(expression) {
   while (expression && (ts.isAsExpression(expression) || ts.isSatisfiesExpression(expression) || ts.isParenthesizedExpression(expression))) {
     expression = expression.expression
@@ -64,9 +62,9 @@ function inspectModule(path, text) {
       if (name.startsWith('.')) {
         const target = posix.join(posix.dirname(path), name)
         const destination = target.split('/')[1]
-        if (layer !== 'index.ts' && (destination !== layer && destination !== 'shared' || !target.startsWith('src/'))
+        if (!(path === 'src/client/build-info.ts' && target === 'package.json') && (layer !== 'index.ts' && (destination !== layer && destination !== 'shared' || !target.startsWith('src/'))
           || layer === 'index.ts' && destination === 'client'
-          || path.startsWith('src/host/accounts/') && target.startsWith('src/host/llm/')) {
+          || path.startsWith('src/host/accounts/') && target.startsWith('src/host/llm/'))) {
           problem(node, `disallowed dependency on ${target}`)
         }
       } else if ((layer === 'client' || layer === 'shared') && /^(?:node:|undici$|@opencode\/ai)/.test(name)) {
@@ -103,7 +101,6 @@ function inspectModule(path, text) {
     }
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       const name = node.name.text
-      if (name === 'CLIENT_BUILD_INFO') buildInfo = objectOf(node.initializer)
       if (layer === 'client' && (name === 'zh' || name === 'en')) {
         const dictionary = objectOf(node.initializer)
         if (dictionary) dictionaries.web[name] = dictionary
@@ -128,10 +125,6 @@ function checkMetadata() {
   const hostRange = manifest.engines.dsh
   if (!satisfies(manifest.devDependencies['@deepseek-ai/dsh-llm'], hostRange)) {
     problems.push('The development DSH version must satisfy engines.dsh')
-  }
-  const expected = { version: manifest.version, packageName: manifest.name, supportedHosts: hostRange.replaceAll(' || ', ' / ') }
-  for (const [key, value] of Object.entries(expected)) {
-    if (buildInfo?.get(key)?.text !== value) problems.push(`src/client/build-info.ts: ${key} must match package.json (${value})`)
   }
 }
 

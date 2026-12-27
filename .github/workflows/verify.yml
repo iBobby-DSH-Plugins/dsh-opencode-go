@@ -1,5 +1,4 @@
 name: Verify
-
 on:
   push:
     branches: [main]
@@ -9,198 +8,23 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  reuse:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.forced && !github.event.created
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: read
-      pull-requests: read
-      actions: read
-    outputs:
-      run_id: ${{ steps.lookup.outputs.run_id }}
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['24.22.3', '26.15.1']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - id: lookup
-        name: Find a successful PR verification of this tree
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
-        run: node scripts/verified-pr.mjs
-
-  # An explicit status function lets PRs and manual runs proceed when reuse is skipped.
-  core:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run_id == '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: &node-versions ['24.22.3', '26.15.1']
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci --strict-peer-deps
-      # npm ci runs prepare, which builds lib/ once for this platform.
-      - run: npm run verify:built
-      - if: matrix.os == 'ubuntu-latest'
-        run: npm run check:dist
-      - if: matrix.os == 'ubuntu-latest'
-        name: Verify tracked release tarball when version or tarball changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          version="$(node -p "require('./package.json').version")"
-          expected="dsh-opencode-go-$version.tgz"
-          tarballs=(dsh-opencode-go-*.tgz)
-          verify=0
-          if [[ ! -f "$expected" || "${#tarballs[@]}" -ne 1 ]]; then
-            verify=1
-          elif [[ -n "${BASE_SHA:-}" && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
-            git fetch --no-tags --depth=1 origin "$BASE_SHA"
-            base_version="$(git show "$BASE_SHA:package.json" | node -e "console.log(JSON.parse(require('fs').readFileSync(0, 'utf8')).version)")"
-            if [[ "$base_version" != "$version" ]] || git diff --name-only "$BASE_SHA" HEAD -- 'dsh-opencode-go-*.tgz' | grep -q .; then
-              verify=1
-            fi
-          fi
-          if [[ "$verify" == 1 ]]; then
-            node scripts/check-pack.mjs --verify-tracked
-          fi
-
-  install-pnpm:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run_id == '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --strict-peer-deps
-      - run: npm run check:install:pnpm
-
-  installed-dsh:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run_id == '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        dsh: ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.4', '0.4.0-alpha.1', '0.4.0-alpha.2']
-        node: *node-versions
-    env:
-      DSH_VERSION: ${{ matrix.dsh }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci --strict-peer-deps
-      - name: Install the packed plugin with DSH ${{ matrix.dsh }} into a temporary consumer
-        run: |
-          set -euo pipefail
-          consumer="$(mktemp -d)"
-          echo "CONSUMER=$consumer" >> "$GITHUB_ENV"
-          tarball="$consumer/$(npm pack --ignore-scripts --pack-destination "$consumer" | tail -n 1)"
-          cd "$consumer"
-          npm init -y > /dev/null
-          cordis=~4.2.0
-          loader=~1.2.0
-          schemastery=~3.20.0
-          if [[ "$DSH_VERSION" == 0.4.0-alpha.* ]]; then
-            # Match DSH prerelease ranges so transitive Cordis plugins resolve the same peers.
-            prerelease=alpha.3
-            if [[ "$DSH_VERSION" == 0.4.0-alpha.2 ]]; then prerelease=alpha.4; fi
-            cordis=~4.2.2-$prerelease
-            loader=~1.2.2-$prerelease
-            schemastery=~3.20.2-$prerelease
-          fi
-          npm install --save-exact --no-audit --no-fund --ignore-scripts --strict-peer-deps \
-            "$tarball" \
-            @deepseek-ai/cordis@"$cordis" \
-            @deepseek-ai/cordis-plugin-loader@"$loader" \
-            @deepseek-ai/dsh@"$DSH_VERSION" \
-            @deepseek-ai/dsh-llm@"$DSH_VERSION" \
-            @deepseek-ai/dsh-typert-protocol@"$DSH_VERSION" \
-            @deepseek-ai/dsh-typert-registry@"$DSH_VERSION" \
-            @deepseek-ai/dsh-api-gateway@"$DSH_VERSION" \
-            @deepseek-ai/dsh-api-remotes@"$DSH_VERSION" \
-            @deepseek-ai/dsh-api-settings-controller@"$DSH_VERSION" \
-            @deepseek-ai/dsh-attachment@"$DSH_VERSION" \
-            @deepseek-ai/dsh-brand@"$DSH_VERSION" \
-            @deepseek-ai/dsh-credentials@"$DSH_VERSION" \
-            @deepseek-ai/dsh-fs@"$DSH_VERSION" \
-            @deepseek-ai/dsh-launch-environment@"$DSH_VERSION" \
-            @deepseek-ai/dsh-settings@"$DSH_VERSION" \
-            @deepseek-ai/dsh-timeout@"$DSH_VERSION" \
-            @deepseek-ai/schemastery@"$schemastery" @types/node@24
-      - name: Run the installed-package smoke against the temporary consumer
-        run: |
-          node --expose-internals scripts/installed-smoke.mjs "$CONSUMER"
-          node scripts/headless-smoke.mjs "$CONSUMER"
-      - name: Check published host and client declarations with DSH UI peers
-        run: |
-          set -euo pipefail
-          typescript="$(node -p "require('./package.json').devDependencies.typescript")"
-          cp tests/public-api.ts "$CONSUMER/public-api.mts"
-          cd "$CONSUMER"
-          npm install --save-exact --no-audit --no-fund --ignore-scripts --strict-peer-deps \
-            @deepseek-ai/dsh-client-config@"$DSH_VERSION" \
-            @deepseek-ai/dsh-client-store@"$DSH_VERSION" \
-            @deepseek-ai/dsh-client-ui-slots@"$DSH_VERSION" \
-            @deepseek-ai/dsh-client-ui-layout@"$DSH_VERSION" \
-            react@19.3.1 react-dom@19.3.1 zustand@~4.5.7 immer@^10.1.1 @types/react@19 typescript@"$typescript"
-          ./node_modules/.bin/tsc --ignoreConfig --noEmit --strict --module NodeNext --target ES2024 \
-            --types node --verbatimModuleSyntax public-api.mts
-      - name: Verify client service injection with the installed Cordis runtime
-        run: node scripts/client-smoke.mjs "$CONSUMER"
-
-  verify-complete:
-    if: always()
-    needs: [reuse, core, install-pnpm, installed-dsh]
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      # The runs API reports the PR head, while checkout tests github.sha (the merge ref).
-      # Record that exact commit in the successful gate step, including for fork PRs.
-      - name: >-
-          ${{ github.event_name == 'pull_request'
-              && format('Verify PR #{0} at {1}', github.event.number, github.sha)
-              || 'Require full checks or a verified PR' }}
-        env:
-          REUSE: ${{ needs.reuse.result }}
-          RUN_ID: ${{ needs.reuse.outputs.run_id }}
-          CORE: ${{ needs.core.result }}
-          PNPM: ${{ needs.install-pnpm.result }}
-          DSH: ${{ needs.installed-dsh.result }}
-        run: |
-          echo "reuse=$REUSE core=$CORE pnpm=$PNPM installed-dsh=$DSH"
-          if [[ -n "$RUN_ID" ]]; then
-            [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$REUSE" == success ]] || exit 1
-            [[ "$CORE" == skipped && "$PNPM" == skipped && "$DSH" == skipped ]] || exit 1
-            echo "Reused [PR Verify run $RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) for \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
-          else
-            [[ "$CORE" == success && "$PNPM" == success && "$DSH" == success ]] || exit 1
-          fi
+      - run: npm install --global pnpm@10.28.2 --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm check

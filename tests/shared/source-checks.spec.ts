@@ -25,7 +25,6 @@ it('reports source policy violations with their original file and line', () => {
   write('scripts/ok.mjs', '')
   write('tests/ok.ts', '')
   write('vitest.config.ts', '')
-  write('src/client/build-info.ts', "const CLIENT_BUILD_INFO = { packageName: 'fixture', version: '1.0.0', supportedHosts: '^0.3.0' } as const\n")
   write('src/client/i18n.ts', "const en = { title: 'Hi' }, zh = { title: '你好' }\n")
   write('src/host/dsh-go/shared.ts', "const COPY = { en: { ok: 'OK' }, zh: { ok: '好' } } as const\n")
   write('src/client/view.module.css', '.valid { color: red }\n')
@@ -51,7 +50,6 @@ it('reports source policy violations with their original file and line', () => {
   ].join('\n') + '\n')
   write('src/client/i18n.ts', 'const en = { title: 1 }, zh = { other: 1 }\n')
   write('src/host/dsh-go/shared.ts', 'const COPY = { en: { ok: 1 }, zh: { confirm: 1 } }\n')
-  write('src/client/build-info.ts', 'const CLIENT_BUILD_INFO = {}\n')
 
   const invalid = check()
   expect(invalid.status).toBe(1)
@@ -73,7 +71,4 @@ it('reports source policy violations with their original file and line', () => {
   messages.forEach((message, i) => expect(invalid.stderr).toContain(`src/client/view.tsx:${i + 3}: ${message}`))
   expect(invalid.stderr).toContain('web: missing zh translation for title')
   expect(invalid.stderr).toContain('mobile: missing en translation for confirm')
-  for (const key of ['packageName', 'version', 'supportedHosts']) {
-    expect(invalid.stderr).toContain(`${key} must match package.json`)
-  }
 })

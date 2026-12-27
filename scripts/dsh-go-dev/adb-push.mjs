@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '../..')
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'))
-const tarball = resolve(ROOT, `${pkg.name}-${pkg.version}.tgz`)
+const tarball = process.env.DSH_GO_TARBALL ? resolve(process.env.DSH_GO_TARBALL) : resolve(ROOT, 'outputs', `${pkg.name}-${pkg.version}.tgz`)
 
 if (!existsSync(tarball)) {
-  console.error(`Tarball not found: ${tarball}. Run "npm run pack:release" first.`)
+  console.error(`Tarball not found: ${tarball}. Run "pnpm pack --pack-destination outputs" first.`)
   process.exit(1)
 }
 

@@ -7,7 +7,7 @@ import { formatDateTime } from '../format.ts'
 import { useAnalyticsReady } from '../usage/analytics-data.ts'
 import type { PageViewProps } from './types.ts'
 
-const REPO_URL = 'https://github.com/Duskriver/dsh-opencode-go'
+const REPO_URL = 'https://github.com/iBobby-DSH-Plugins/dsh-opencode-go'
 const RELEASES_URL = `${REPO_URL}/releases`
 
 function redactEndpoint(raw: string): string {
@@ -80,7 +80,7 @@ function StateTag({ available, t, on = 'aboutOk', off = 'aboutOff' }: {
 
 export function AboutPage({ state, actions, locale }: PageViewProps): ReactNode {
   const t = actions.t
-  const readme = locale?.startsWith('zh') ? 'README.zh-CN.md' : 'README.md'
+  const readme = locale?.startsWith('zh') ? 'README.md' : 'README.en.md'
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => { if (copyTimer.current !== undefined) clearTimeout(copyTimer.current) }, [])

@@ -1,122 +1,105 @@
-import { build } from 'esbuild'
+import { build } from 'tsdown'
 import { transform } from 'lightningcss'
 import { rolldown } from 'rolldown'
 import { dts } from 'rolldown-plugin-dts'
-import { readFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-const args = process.argv.slice(2)
-if (args.length > 1 || (args.length === 1 && args[0] !== '--check')) {
-  throw new Error('Usage: node scripts/build.mjs [--check]')
+const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+const hostExternals = ['@deepseek-ai/*', ...Object.keys(pkg.dependencies)]
+const clientExternals = ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-client-store', '@deepseek-ai/dsh-client-ui-slots', '@deepseek-ai/dsh-client-ui-primitives/client']
+const common = {
+  clean: false,
+  dts: false,
+  outDir: 'lib',
+  sourcemap: true,
+  outExtensions: () => ({ js: '.js' }),
 }
-if (args[0] === '--check') {
-  const scratch = await mkdtemp(join(tmpdir(), 'dsh-dist-check-'))
-  try {
-    await compile(scratch)
-    const [shipped, rebuilt] = await Promise.all([readArtifacts('lib'), readArtifacts(scratch)])
-    const different = [...new Set([...shipped.keys(), ...rebuilt.keys()])].sort()
-      .filter(path => !shipped.has(path) || !rebuilt.has(path) || !shipped.get(path).equals(rebuilt.get(path)))
-    if (different.length) {
-      throw new Error(`Local build differs from source: ${different.join(', ')}. Run npm run compile to refresh lib/.`)
-    }
-    console.log(`PASS: all ${shipped.size} local build files match the source`)
-  } finally {
-    await rm(scratch, { recursive: true, force: true })
-  }
-} else {
-  await compile('lib')
-}
+await rm('lib', { recursive: true, force: true })
+await build({
+  ...common,
+  entry: { index: 'src/index.ts', 'image-worker': 'src/host/llm/image-worker.ts' },
+  tsconfig: 'tsconfig.host.json',
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  deps: { neverBundle: [/^@deepseek-ai\//, ...Object.keys(pkg.dependencies)] },
+  outputOptions: { keepNames: true, chunkFileNames: '[name]-[hash].js' },
+})
 
-async function readArtifacts(directory) {
-  const files = new Map()
-  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const path = join(entry.parentPath, entry.name)
-    files.set(relative(directory, path), await readFile(path))
-  }
-  return files
-}
-
-async function compile(output) {
-  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  await rm(output, { recursive: true, force: true })
-  await mkdir(output, { recursive: true })
-  const hostExternals = ['@deepseek-ai/*', 'undici', '@opencode/ai', '@silvia-odwyer/photon-node']
-  const bundleOptions = { bundle: true, minify: true, legalComments: 'none' }
-  await build({
-    ...bundleOptions, keepNames: true, supported: { 'template-literal': false },
-    entryPoints: { index: 'src/index.ts', 'image-worker': 'src/host/llm/image-worker.ts' }, outdir: output, splitting: true, chunkNames: 'chunk-[hash]',
-    external: hostExternals, format: 'esm', platform: 'node', target: 'node24',
-  })
-  // Keep each exported declaration self-contained without a private contracts entry.
-  for (const entry of ['index', 'client/index']) {
-    const declarations = await rolldown({
-      input: './src/' + entry + '.ts',
-      external: id => !id.startsWith('.') && !isAbsolute(id),
-      plugins: [dts({ generator: 'tsgo', dtsOnly: true, typecheck: true })],
-      onwarn(warning, warn) {
-        if (warning.code === 'UNRESOLVED_IMPORT') throw new Error(warning.message)
-        warn(warning)
-      },
-    })
-    try {
-      await declarations.write({
-        file: join(output, 'types', entry + '.d.ts'),
-        format: 'es',
-        comments: false,
+// Use repository-relative paths for deterministic CSS class names and style ownership.
+const styleIds = new Set()
+const cssModules = {
+  name: 'plugin-css-modules',
+  async load(id) {
+    if (!id.endsWith('.module.css.js')) return
+    id = id.slice(0, -3)
+    const path = relative(process.cwd(), id).split(sep).join('/')
+    const result = transform({ filename: path, code: await readFile(id), cssModules: { pattern: '[hash]_[local]' }, minify: true })
+    const classes = Object.fromEntries(Object.keys(result.exports).sort().map(key => {
+      const { name, composes } = result.exports[key]
+      const extra = composes.map(item => {
+        if (item.type === 'dependency') throw new Error('External CSS composition is unsupported: ' + item.name)
+        return item.name
       })
-    } finally {
-      await declarations.close()
+      return [key, [name, ...extra].join(' ')]
+    }))
+    const styleId = pkg.name + '/' + path
+    styleIds.add(styleId)
+    return {
+      moduleType: 'js',
+      code: `import { registerPluginStyle } from '/src/client/plugin-styles.ts'
+registerPluginStyle(${JSON.stringify(styleId)}, ${JSON.stringify(result.code.toString())})
+export default ${JSON.stringify(classes)}`,
     }
-  }
-  const external = ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/cordis', '@deepseek-ai/dsh-client-store', '@deepseek-ai/dsh-client-ui-slots', '@deepseek-ai/dsh-client-ui-primitives/client']
-  const cssPlugin = {
-    name: 'plugin-css-modules',
-    setup(build) {
-      build.onResolve({ filter: /\.module\.css$/ }, args => ({
-        path: relative(process.cwd(), resolve(args.resolveDir, args.path)).split(sep).join('/'),
-        namespace: 'plugin-css',
-      }))
-      build.onLoad({ filter: /.*/, namespace: 'plugin-css' }, async args => {
-        const result = transform({ filename: args.path, code: await readFile(args.path), cssModules: { pattern: '[hash]_[local]' }, minify: true })
-        const classes = Object.fromEntries(Object.entries(result.exports).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, value]) => [key,
-          [value.name, ...value.composes.map(item => {
-            if (item.type === 'dependency') throw new Error(`External CSS composition is unsupported: ${item.name}`)
-            return item.name
-          })].join(' '),
-        ]))
-        const id = pkg.name + '/' + args.path
-        return {
-          loader: 'js',
-          resolveDir: resolve('src/client'),
-          contents: `import { registerPluginStyle } from './plugin-styles.ts'; registerPluginStyle(${JSON.stringify(id)}, ${JSON.stringify(result.code.toString())}); export default ${JSON.stringify(classes)};`,
-        }
-      })
+  },
+  resolveId(source, importer) {
+    if (importer && source.endsWith('.module.css')) return resolve(dirname(importer), source + '.js')
+    if (source === '/src/client/plugin-styles.ts') return join(process.cwd(), 'src/client/plugin-styles.ts')
+  },
+}
+
+await build({
+  ...common,
+  entry: { client: 'src/client/index.ts' },
+  tsconfig: 'tsconfig.client.json',
+  platform: 'browser',
+  target: 'es2022',
+  inputOptions: { platform: 'browser' },
+  format: 'cjs',
+  deps: { neverBundle: clientExternals, alwaysBundle: ['@deepseek-ai/dsh-timeout'], onlyBundle: ['@deepseek-ai/dsh-timeout'] },
+  define: { 'process.env.NODE_ENV': '"production"' },
+  plugins: [cssModules],
+  outputOptions: {
+    entryFileNames: 'client.js',
+    banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => {`,
+    intro: 'var module = { exports: {} }; var exports = module.exports;',
+    footer: 'return module.exports; } });',
+  },
+})
+const bundle = await readFile('lib/client.js', 'utf8')
+if (!styleIds.size) throw new Error('Missing CSS modules')
+for (const id of styleIds) if (!bundle.includes(id)) throw new Error('Missing scoped CSS: ' + id)
+
+// Both public type entries are consumed independently. Keep each self-contained.
+for (const entry of ['index', 'client/index']) {
+  const declarations = await rolldown({
+    input: './src/' + entry + '.ts',
+    external: id => !id.startsWith('.') && !isAbsolute(id),
+    plugins: [dts({ generator: 'tsgo', dtsOnly: true, typecheck: true,
+      tsconfig: entry === 'index' ? 'tsconfig.host.json' : 'tsconfig.client.json' })],
+    onwarn(warning, warn) {
+      if (warning.code === 'UNRESOLVED_IMPORT') throw new Error(warning.message)
+      warn(warning)
     },
-  }
-  const result = await build({
-    ...bundleOptions,
-    entryPoints: ['src/client/index.ts'], outfile: join(output, 'client.js'), format: 'cjs', platform: 'browser', target: 'es2022', jsx: 'automatic', external,
-    define: { 'process.env.NODE_ENV': '"production"' }, plugins: [cssPlugin], metafile: true,
-    banner: { js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(pkg.name)}, factory: (require) => { var module = { exports: {} }; var exports = module.exports;` },
-    footer: { js: 'return module.exports; } });' },
   })
-  const bundle = await readFile(join(output, 'client.js'), 'utf8')
-  for (const input of Object.keys(result.metafile.inputs)) {
-    if (!input.startsWith('plugin-css:')) continue
-    const path = input.slice('plugin-css:'.length)
-    if (!bundle.includes(pkg.name + '/' + path)) throw new Error('Missing path-scoped CSS injection ID for ' + path)
+  try {
+    await declarations.write({ file: join('lib', 'types', entry + '.d.ts'), format: 'es', comments: false })
+  } finally {
+    await declarations.close()
   }
-  for (const output of Object.values(result.metafile.outputs)) {
-    for (const item of output.imports) {
-      if (item.external && !external.includes(item.path)) throw new Error(`Unsupported DSH client external: ${item.path}`)
-    }
-  }
-  await writeFile(join(output, 'build-info.json'), JSON.stringify({
-    version: pkg.version,
-    clientExternals: external,
-    hostExternals,
-    sdkVersion: pkg.dependencies['@opencode/ai'],
-  }, null, 2) + '\n')
 }
+await writeFile('lib/build-info.json', JSON.stringify({
+  version: pkg.version, clientExternals, hostExternals, sdkVersion: pkg.dependencies['@opencode/ai'],
+}, null, 2) + '\n')

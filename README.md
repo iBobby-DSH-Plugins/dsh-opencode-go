@@ -1,126 +1,51 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/logo-dark.png">
-    <img src="assets/readme/logo-light.png" alt="DSH-OCGO" width="480">
-  </picture>
-</p>
+# OpenCode Go
 
-<h1 align="center">dsh-opencode-go</h1>
+简体中文 · [English](README.en.md)
 
-<p align="center">
-  <strong>English</strong> &#124; <a href="README.zh-CN.md">简体中文</a>
-</p>
+在 DSH 中用 OpenCode Go 聊天、切换账号，查看额度、用量和费用。
 
-<p align="center">
-  <a href="#installation">Installation</a> · <a href="#features">Features</a> · <a href="#whats-improved">What’s improved</a>
-</p>
+## 兼容性
 
-Use **OpenCode Go** models in [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness). Check your quota and switch accounts while chatting, or review usage and spending by model.
+已验证：DSH 0.4.0-rc.1（源码与自动化检查）；尚未完成 Desktop 实测。
 
-## Installation
+Desktop 自带运行环境。独立 CLI 需要 Node.js `^24.22.3 || >=26.13.1`。
 
-You'll need **DSH 0.3.x** (starting with 0.3.0-rc.1) or **DSH 0.4.x** (starting with 0.4.0-alpha.1), and an **OpenCode Go API key**.
+## 安装与首次使用
 
-1. Download [dsh-opencode-go-0.7.12.tgz](dsh-opencode-go-0.7.12.tgz). Leave it compressed.
-2. In DSH Desktop, DSH Web or DS Bot, open **Plugins → Add plugin** and enter the full local path to the package. Select **Install → Enable now**, then fully restart the app or `dsh web`.
-3. Go to **Settings → OpenCode Go → General**, select **Add account**, and enter an account name and your API key.
-4. In a conversation, select a model under **DSH OpenCode Go**. The quota indicator should appear beside the composer.
+在 Desktop 的「插件 → 添加插件」中粘贴本仓库地址，安装、启用后完全退出并重启。已装上游同名包时只保留一个来源。安装预构建版本不需要编译，仍需下载运行依赖。
 
-**Upgrading?** Remove the old version from the plugin list before installing the new package. Your saved accounts and settings carry over. Existing profiles with accounts keep smart routing. Uncheck any accounts you want to exclude.
+```text
+https://github.com/iBobby-DSH-Plugins/dsh-opencode-go.git
+```
+
+1. 打开「设置 → OpenCode Go → 常规 → 添加账号」，填写账号名称和 API Key。使用自定义网关或代理前先核实地址和信任关系。选择的网关会接收凭据和模型请求，包括对话、附件及工具结果。
+2. 在模型选择器的「DSH OpenCode Go」分组选模型并发送一句话。收到回复后，点击输入框旁的额度指示器查看余量。配置文件中的供应商 ID 是 `dsh-opencode-go`，插件配置行 ID 是 `opencode-go`。
+3. 套餐额度用完后插件仍会发送请求。若已在 [OpenCode Console](https://opencode.ai/docs/console/go/#usage-beyond-limits) 开启余额支付，付费模型可能继续扣费。
 
 <details>
-<summary>Watch the installation walkthrough</summary>
+<summary>账号路由与模型设置</summary>
 
-![Installing the local package in DSH](assets/readme/install-via-dsh.gif)
+单账号模式的切换影响后续所有会话。智能路由只在允许的账号间调度，尽量沿用会话账号。限流、额度不足或认证异常时，可能在安全重试范围内换号。查看历史用量时选择账号不会改变对话路由。
+
+在「模型」里设置默认思考强度、有效上下文和自动启用新模型。缩小有效上下文会影响本地计量与自动压缩。模型开关只控制选择器展示，按 ID 直接调用仍然可用。
 
 </details>
 
 <details>
-<summary>Install on mobile with DSH Go</summary>
-
-Open **Plugins → Add plugin → Local path**, select the downloaded package, install and enable it, then restart the engine when prompted. Tap the quota bar above the composer to manage accounts and models.
-
-The native panels require a recent DSH Go app and a local engine. For SSH or relay hosts, use the web interface. The native mobile panel shows your API key as you type, so enter it in private.
-
-</details>
-
-<details>
-<summary>Install from the command line for Web or Headless</summary>
-
-For DSH installed via npm, use Node.js 24.22.3 or later in the 24.x series, or 26.13.1 or later. DSH Desktop includes its own runtime.
-
-From the download directory, run the command for your profile.
+<summary>Web 与 Headless</summary>
 
 ```sh
-dsh plugin --profile web add ./dsh-opencode-go-0.7.12.tgz
-dsh plugin --profile headless add ./dsh-opencode-go-0.7.12.tgz
+dsh plugin --profile web add https://github.com/iBobby-DSH-Plugins/dsh-opencode-go.git
 ```
 
-For Headless, follow the [account and default model example](examples/headless.patch.yml). If your old profile only sets `apiKeyEnv`, add an `accounts` entry as shown.
+重启 `dsh web` 后使用。Headless 将 profile 改为 `headless`，参照[配置示例](examples/headless.patch.yml)设置账号凭据引用和默认模型。
 
 </details>
 
-<details>
-<summary>Control whether new models are enabled automatically</summary>
+## 相关文档
 
-**Settings → OpenCode Go → Models → Automatically enable new models** is on by default. Turn it off to review future additions before enabling them. Before each change, the plugin refreshes the catalog and preserves the settings of all models currently listed, including those hidden by a search or filter. If the refresh fails, the switch stays in its previous position.
+[上下文预算](docs/context-budget.zh.md) · [状态同步](https://github.com/iBobby-DSH-Plugins/dsh-opencode-go/blob/main/docs/state-sync.md) · [开发与验证](https://github.com/iBobby-DSH-Plugins/dsh-opencode-go/blob/main/docs/development.md) · [代码贡献](https://github.com/iBobby-DSH-Plugins/dsh-opencode-go/pulls)
 
-Suppose model B appears while automatic enablement is off. If B is still listed when you turn it back on, B stays disabled. If B has been removed by then, it counts as a new model when it returns. Any manual choice you made for B still applies.
+## 来源与许可
 
-The plugin records existing model IDs separately. Only manual choices go into `modelVisibility`. If the provider later deprecates a model, it disappears from the picker unless you explicitly enabled it.
-
-**Show only selected models in a new deployment**
-
-For a new profile, turn off automatic enablement in `cordis.patch.yml` and list the models to show. Replace the example ID with the model IDs you want to enable.
-
-```yaml
-- id: opencode-go
-  config:
-    autoEnableNewModels: false
-    knownModelIds: []
-    modelVisibility:
-      deepseek-v4.1-flash: true
-```
-
-An empty `knownModelIds` list keeps no models enabled by default. To preserve an existing selection, turn off the switch in the UI instead. These settings control the conversation picker only. They do not block direct requests by model ID.
-
-</details>
-
-## Features
-
-## Model context and default reasoning effort
-
-In **Settings → OpenCode Go → Models**, select a model to configure per-model preferences:
-
-- **Default reasoning effort** (**Overview** tab) sets a persistent default level for models that support reasoning effort, exposed natively through DSH's model metadata (`defaultEffort`). Leave it on **Provider default** to follow upstream behavior; you can still override effort per conversation in chat.
-- **Effective context** (**Custom budget** tab) tightens the working context window reported to DSH for its local context meter and auto-compaction baseline in `K` units (accepts shorthand like `200`, `200K`, `0.5M`, or quick presets) without capping the upstream model's real capacity. Leave it empty to use the catalog value. Auto-compaction trigger ratios and headroom remain managed by DSH's own compaction settings rather than edited cross-plugin. This release **does not include** max-output overrides or per-model proxy routing, and the DSH Go native panel does not yet expose these inputs.
-
-The model list's **Filter & sort** menu lets **Customized** (custom effective context or default reasoning effort) stack with **New (7d)** and **Deprecated**, and with **All / On / Off** and search. Counts update with the current search and other active conditions.
-
-When the Models page opens, the detail pane starts on **Overview**, showing capabilities (including default reasoning effort), pricing, and a summary of the current budget. Switch to **Custom budget** to edit the effective context window. Model preferences live in the **Preferences** popover in the header, and unsaved budget drafts survive tab switches.
-
-Enable **Sidebar entry** in **Settings → OpenCode Go → Appearance → Sidebar** to open the console from the sidebar.
-
-![DSH Desktop with the sidebar quota card and chat composer](assets/readme/dsh-desktop-overview.png)
-
-- **Check your quota**. Click the indicator beside the composer to see usage and reset times for your 5-hour, weekly and monthly limits.
-- **Manage up to 20 accounts** in **Settings → OpenCode Go → General → Account management**. Both modes remember their selections. Changing modes leaves requests already sent running.
-  - **Single account** is the default when adding your first account. All chats and subagents use only the selected account. Switching in the composer affects all chats. After removing the selected account, choose another to resume.
-  - **Smart routing** distributes new chats and agents across checked accounts. Existing chats keep their account when possible. Paid models prefer accounts with plan allowance left. The plugin can try another account on rate limits, exhausted quota or key failures when safe to retry. Switching in the composer affects only that chat.
-  - **After reaching the plan limit**, both modes still send requests to the gateway. With [Use balance](https://opencode.ai/docs/console/go/#usage-beyond-limits) enabled in Console and enough credit, paid requests draw from your balance. Otherwise, the gateway may decline them. Free models remain available.
-- **Track usage and spending**. The inline bar below the composer aggregates task-wide Go usage across the main session, subagents, Agent Teams, and context compaction, showing peak-multiplier surcharges, coverage gaps, and in-popover branch drill-down. In **Usage**, compare official requests, tokens, cache hit rate and spending for today or the last 7, 30 or 90 days without switching your chat’s account.
-- **Choose models and default reasoning effort**. Compare prices, context windows and output limits. Hide models you rarely use, set a persistent per-model default reasoning effort in model details (handled natively by DSH), and adjust effort in chat whenever needed.
-- **Customize the display**. Choose from two themes and five quota styles. You can also pop the sidebar quota card out and move it around the window.
-
-## What's improved
-
-- **Chats with more images**. Large images resize automatically. When a conversation has too many images, the plugin prioritizes recent ones and keeps your original attachments and chat history intact. Resend an older image if the model needs to see it again.
-- **Less uploading in long chats**. Supported models can continue with just the new content. If a connection drops and the plugin can't tell whether the last request ran, it stops automatic retries to reduce the risk of duplicate charges.
-- **Clearer system instructions**. Headings and instructions added during a conversation now keep their paragraph breaks.
-
-## Further reading
-
-- [Context budget and replay usage](docs/context-budget.en.md): how `max_tokens` is estimated and clamped from replayed usage, the post-pruning 400001 failure analysis, and long-session troubleshooting ([简体中文](docs/context-budget.zh.md)).
- - [Model budgets and per-model proxy: requirements and design assessment (简体中文)](docs/model-budgets-and-proxy.zh.md): background, full design options, risks and open questions for issues #195 and #194.
-
-[Releases](https://github.com/Duskriver/dsh-opencode-go/releases) · [Report an issue](https://github.com/Duskriver/dsh-opencode-go/issues) · [MIT license](LICENSE)
+基于 [Duskriver/dsh-opencode-go](https://github.com/Duskriver/dsh-opencode-go) 维护，沿用 [MIT 许可](LICENSE)。

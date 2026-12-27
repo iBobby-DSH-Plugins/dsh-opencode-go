@@ -124,6 +124,25 @@ describe('gateway directory parsing', () => {
     expect(readModelDirectory(modelsDocument({ a: entry }), DEFAULT_BASE_URL).models.get('a')?.baseURL).toBe('https://opencode.ai/new/anthropic/v1')
     expect(readModelDirectory(modelsDocument({ a: entry }), 'https://custom.example/prefix/v1/').models.get('a')?.baseURL).toBe('https://custom.example/prefix/v1')
   })
+  it.each([
+    'https://other.example/inference/go/openai/v1',
+    'http://opencode.ai/inference/go/openai/v1',
+    'https://opencode.ai:8443/inference/go/openai/v1',
+    'https://opencode.ai.other.example/v1',
+    'https://opencode.ai@other.example/v1',
+    null,
+  ])('rejects an unsafe official protocol endpoint %j without silently rerouting', base_url => {
+    const body = modelsDocument({
+      bad: modelEntry({ api: protocolEntry('chat-completions', { base_url }) }),
+      good: modelEntry(),
+    })
+    const official = readModelDirectory(body, DEFAULT_BASE_URL)
+    expect(official.models.has('bad')).toBe(false)
+    expect(official.errors.has('bad')).toBe(true)
+    expect(official.models.has('good')).toBe(true)
+    const custom = readModelDirectory(body, 'http://127.0.0.1:7788/v1')
+    expect(custom.models.get('bad')?.baseURL).toBe('http://127.0.0.1:7788/v1')
+  })
   it('does not use listing credentials or headers for inference', () => {
     const result = model('future', modelEntry({ headers: { authorization: 'secret' }, api: protocolEntry('chat-completions', { headers: { 'x-key': 'secret' } }) }))
     expect(result).not.toHaveProperty('headers')

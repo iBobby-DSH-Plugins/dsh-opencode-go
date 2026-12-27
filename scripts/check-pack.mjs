@@ -1,169 +1,140 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { gunzipSync } from 'node:zlib'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { devNull, tmpdir } from 'node:os'
+import { basename, dirname, isAbsolute, join, posix } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parse } from 'yaml'
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
+const root = fileURLToPath(new URL('../', import.meta.url))
+const json = file => JSON.parse(readFileSync(file, 'utf8'))
+const pkg = json(join(root, 'package.json'))
+const scratch = mkdtempSync(join(tmpdir(), 'go-dist-'))
+const candidate = join(scratch, 'candidate')
+const manager = process.env.npm_execpath
+assert.ok(manager && basename(manager).startsWith('pnpm'), 'Run pnpm check:dist')
+// Git must never inherit another repository's index, hooks or injected config.
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+Object.assign(env, {
+  GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GIT_TERMINAL_PROMPT: '0',
+  GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'core.hooksPath', GIT_CONFIG_VALUE_0: join(scratch, 'no-hooks'),
+  GIT_CONFIG_KEY_1: 'core.autocrlf', GIT_CONFIG_VALUE_1: 'false',
+  DSH_HOME: join(scratch, 'dsh-home'),
+})
+const run = (cwd, command, args) => execFileSync(command, args, { cwd, stdio: 'inherit', env })
+const pnpm = (cwd, ...args) => /\.[cm]?js$/i.test(manager)
+  ? run(cwd, process.execPath, [manager, ...args]) : run(cwd, manager, args)
 
-assert.match(pkg.dependencies['@opencode/ai'], /^\d+\.\d+\.\d+-dev-\d+$/, 'Pin the exact OpenCode AI development version')
-const runtime = { ...pkg.dependencies, ...pkg.optionalDependencies }
-for (const name of ['openai', '@anthropic-ai/sdk', '@google/genai', 'opencode-go-pi-ai', '@earendil-works/pi-ai', 'bun']) {
-  assert.equal(runtime[name], undefined, 'Unexpected legacy runtime dependency ' + name)
-}
-assert.ok(!Object.keys(runtime).some(name => name.startsWith('@oven/bun-')))
-
-const REQUIRED_FILES = [
-  'package.json',
-  'LICENSE',
-  'README.md',
-  'README.zh-CN.md',
-  'docs/state-sync.md',
-  'docs/context-budget.zh.md',
-  'docs/context-budget.en.md',
-  'docs/model-budgets-and-proxy.zh.md',
-  'cordis.patch.yml',
-  'assets/icon.svg',
-  'assets/icon.png',
-  'lib/index.js',
-  'lib/image-worker.js',
-  'lib/client.js',
-  'lib/build-info.json',
-  'lib/types/index.d.ts',
-  'lib/types/client/index.d.ts',
-  'assets/readme/logo-light.png',
-  'assets/readme/logo-dark.png',
-  'examples/headless.patch.yml',
-  'examples/migrate-from-fork.patch.yml',
-]
-
-function parsePaxPath(data) {
-  const text = data.toString('utf8')
-  let offset = 0
-  while (offset < text.length) {
-    const space = text.indexOf(' ', offset)
-    if (space === -1) break
-    const length = Number.parseInt(text.slice(offset, space), 10)
-    if (!Number.isFinite(length) || length <= 0) break
-    const record = text.slice(space + 1, offset + length).replace(/\n$/, '')
-    if (record.startsWith('path=')) return record.slice('path='.length)
-    offset += length
-  }
-  return undefined
+function files(dir) {
+  return readdirSync(dir, { withFileTypes: true }).filter(entry => entry.name !== '.DS_Store').flatMap(entry => {
+    assert.ok(entry.isFile() || entry.isDirectory(), 'Unexpected symlink: ' + entry.name)
+    return entry.isDirectory() ? files(join(dir, entry.name)).map(file => entry.name + '/' + file) : [entry.name]
+  }).sort()
 }
 
-function readTarEntries(tgzBuffer) {
-  const tar = gunzipSync(tgzBuffer)
-  const files = new Map()
-  let offset = 0
-  let paxPath
-  let gnuLongName
-  while (offset + 512 <= tar.length) {
-    const header = tar.subarray(offset, offset + 512)
-    if (header.every(byte => byte === 0)) break
-    const rawName = header.subarray(0, 100).toString('utf8').replace(/\0.*$/, '')
-    const sizeText = header.subarray(124, 136).toString('utf8').replace(/\0.*$/, '').trim()
-    const size = sizeText === '' ? 0 : Number.parseInt(sizeText, 8)
-    const typeFlag = header[156]
-    const prefix = header.subarray(345, 500).toString('utf8').replace(/\0.*$/, '')
-    offset += 512
-    const data = tar.subarray(offset, offset + size)
-    offset += Math.ceil(size / 512) * 512
-
-    if (typeFlag === 120) {
-      paxPath = parsePaxPath(data)
-      continue
-    }
-    if (typeFlag === 76) {
-      gnuLongName = data.toString('utf8').replace(/\0.*$/, '')
-      continue
-    }
-    if (typeFlag === 103) {
-      continue
-    }
-
-    const fullName = paxPath ?? gnuLongName ?? (prefix ? `${prefix}/${rawName}` : rawName)
-    paxPath = undefined
-    gnuLongName = undefined
-
-    if (typeFlag === 0 || typeFlag === 48) {
-      const normalized = fullName.replace(/^package\//, '')
-      files.set(normalized, Buffer.from(data))
-    }
-  }
-  return files
-}
-
-assert.ok(REQUIRED_FILES.includes(pkg.icon), `package.json "icon" (${pkg.icon}) is not a required packed file`)
-
-const mode = process.argv[2]
-if (mode !== undefined && mode !== '--release' && mode !== '--verify-tracked') {
-  throw new Error('Usage: node scripts/check-pack.mjs [--release | --verify-tracked]')
-}
-const release = mode === '--release'
-const verifyTracked = release || mode === '--verify-tracked'
-const args = ['pack', '--json', '--ignore-scripts']
-if (!release) args.push('--dry-run')
-const npmExecPath = process.env.npm_execpath
-const output = npmExecPath
-  ? execFileSync(process.execPath, [npmExecPath, ...args], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  : execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args,
-    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], shell: process.platform === 'win32' })
-
-const parsed = JSON.parse(output)
-const entry = Array.isArray(parsed) ? parsed[0] : parsed[Object.keys(parsed)[0]]
-assert.ok(entry && typeof entry === 'object' && Array.isArray(entry.files), 'npm pack did not report a package entry')
-const packed = new Set(entry.files.map(file => typeof file === 'string' ? file : file.path))
-const missing = REQUIRED_FILES.filter(path => !packed.has(path))
-assert.deepEqual(missing, [], `Tarball is missing required files: ${missing.join(', ')}`)
-if (typeof entry.entryCount === 'number') assert.equal(packed.size, entry.entryCount, 'npm pack entry count does not match its file list')
-
-if (!verifyTracked) {
-  console.log(`PASS: ${packed.size} packed files include all ${REQUIRED_FILES.length} required paths (tracked tarball is refreshed on release tags)`)
-  process.exit(0)
-}
-
-const expectedTarball = `${pkg.name}-${pkg.version}.tgz`
-const tarballPattern = new RegExp(`^${pkg.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-.*\\.tgz$`)
-if (release) {
-  assert.equal(entry.filename, expectedTarball)
-  for (const path of readdirSync(root)) {
-    if (path !== expectedTarball && tarballPattern.test(path)) rmSync(resolve(root, path))
+function compareTrees(a, b) {
+  const expected = files(a)
+  assert.deepEqual(files(b), expected, 'Generated files differ, run pnpm build:runtime')
+  for (const file of expected) {
+    assert.ok(readFileSync(join(a, file)).equals(readFileSync(join(b, file))), 'Stale ' + file + ', run pnpm build:runtime')
   }
 }
-const rootTarballs = readdirSync(root).filter(name => tarballPattern.test(name)).sort()
-assert.deepEqual(
-  rootTarballs,
-  [expectedTarball],
-  `Expected exactly one tracked root tarball [${expectedTarball}], found [${rootTarballs.join(', ')}]. Run npm run pack:release.`,
-)
 
-const archivedFiles = readTarEntries(readFileSync(resolve(root, expectedTarball)))
-const missingInArchive = [...packed].filter(path => !archivedFiles.has(path))
-const extraInArchive = [...archivedFiles.keys()].filter(path => !packed.has(path))
-assert.deepEqual(
-  missingInArchive,
-  [],
-  `Tracked tarball ${expectedTarball} is missing files: ${missingInArchive.join(', ')}. Run npm run pack:release.`,
-)
-assert.deepEqual(
-  extraInArchive,
-  [],
-  `Tracked tarball ${expectedTarball} contains extra files: ${extraInArchive.join(', ')}. Run npm run pack:release.`,
-)
-
-const staleFiles = []
-for (const path of packed) {
-  if (!archivedFiles.get(path).equals(readFileSync(resolve(root, path)))) {
-    staleFiles.push(path)
+function verifyPacked(dir) {
+  const packed = json(join(dir, 'package.json'))
+  const paths = files(dir)
+  const expected = new Set(['LICENSE', 'README.md', 'package.json'])
+  for (const file of pkg.files) {
+    const source = join(root, file)
+    if (statSync(source).isDirectory()) for (const child of files(source)) expected.add(file + '/' + child)
+    else expected.add(file)
+  }
+  assert.deepEqual(paths, [...expected].sort(), 'Packed content differs from files list')
+  assert.equal(packed.name, 'dsh-opencode-go')
+  assert.equal(packed.version, pkg.version)
+  assert.equal(packed.main, packed.exports['.'].default)
+  assert.equal(packed.types, packed.exports['.'].types)
+  assert.equal(packed.dsh.client.platform, 'web')
+  const entries = [packed.icon, packed.dsh.bundle.patch, packed.main, packed.types,
+    ...Object.values(packed.exports).flatMap(value => typeof value === 'string' ? [value] : Object.values(value))]
+  for (const path of entries) assert.ok(paths.includes(posix.normalize(path)), 'Missing package entry ' + path)
+  assert.deepEqual(parse(readFileSync(join(dir, packed.dsh.bundle.patch), 'utf8')),
+    [{ insert: [{ id: 'opencode-go', name: packed.name }] }])
+  for (const file of paths) {
+    if (file.endsWith('.js')) {
+      const map = json(join(dir, file + '.map'))
+      assert.ok(readFileSync(join(dir, file), 'utf8').includes('sourceMappingURL=' + basename(file) + '.map'), file)
+      assert.ok(map.sources.length && map.sources.every((source, i) =>
+        !isAbsolute(source) && typeof map.sourcesContent[i] === 'string'), 'Broken source map ' + file)
+    }
+    if (!file.endsWith('.md')) continue
+    for (const match of readFileSync(join(dir, file), 'utf8').matchAll(/\]\(([^)]+)\)/g)) {
+      const target = match[1].split('#')[0]
+      if (!target || /^[a-z]+:/i.test(target)) continue
+      assert.ok(paths.includes(posix.join(posix.dirname(file), decodeURIComponent(target))), 'Broken link in ' + file + ': ' + target)
+    }
   }
 }
-assert.deepEqual(
-  staleFiles,
-  [],
-  `Tracked tarball ${expectedTarball} differs from workspace files: ${staleFiles.join(', ')}. Run npm run pack:release.`,
-)
 
-console.log(`PASS: ${packed.size} packed files include all ${REQUIRED_FILES.length} required paths, and ${expectedTarball} matches workspace bytes`)
+function verifyInstall(label, source) {
+  const consumer = join(scratch, label)
+  mkdirSync(consumer)
+  const host = [...Object.keys(pkg.peerDependencies), '@deepseek-ai/cordis-plugin-loader']
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({
+    name: 'go-consumer', private: true, packageManager: pkg.packageManager,
+    dependencies: {
+      ...Object.fromEntries(host.map(name => [name, pkg.devDependencies[name]])),
+      // DSH 0.4.0-rc.1 supplies these to client-store via the browser shell.
+      // Its npm package lists them as dev-only, so the isolated Node smoke needs them here.
+      zustand: '4.5.7', immer: '10.2.0',
+      [pkg.name]: source,
+    },
+  }))
+  pnpm(consumer, 'install', '--prod', '--no-frozen-lockfile', '--prefer-offline', '--config.strict-dep-builds=true')
+  const plugin = join(consumer, 'node_modules', pkg.name)
+  const manifest = json(join(plugin, 'package.json'))
+  for (const key of ['name', 'version', 'exports', 'dsh', 'engines', 'repository']) assert.deepEqual(manifest[key], pkg[key], key)
+  assert.ok(!existsSync(join(plugin, 'node_modules', 'tsdown')), 'The consumer installed build dependencies')
+  assert.ok(readFileSync(join(root, pkg.dsh.bundle.patch)).equals(readFileSync(join(plugin, pkg.dsh.bundle.patch))), 'Unexpected patch')
+  compareTrees(join(root, 'lib'), join(plugin, 'lib'))
+  run(consumer, process.execPath, ['--expose-internals', join(root, 'scripts/installed-smoke.mjs'), consumer])
+  run(consumer, process.execPath, [join(root, 'scripts/client-smoke.mjs'), consumer])
+  run(consumer, process.execPath, [join(root, 'scripts/check-worker.mjs'), consumer])
+}
+
+try {
+  for (const hook of ['build', 'prepare', 'prepack', 'preinstall', 'install', 'postinstall', 'prepublish']) {
+    assert.ok(!(hook in pkg.scripts), 'Installation must not build: ' + hook)
+  }
+  assert.match(pkg.dependencies['@opencode/ai'], /^\d+\.\d+\.\d+-dev-\d+$/)
+  assert.ok(!Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })
+    .some(name => /^(?:openai|@anthropic-ai\/sdk|@google\/genai|opencode-go-pi-ai|@earendil-works\/pi-ai|bun|@oven\/bun-)/.test(name)))
+  mkdirSync(candidate)
+  for (const item of new Set([
+    'src', 'scripts', 'tests', '.gitignore', 'package.json', 'pnpm-lock.yaml', 'README.md', 'LICENSE',
+    'tsconfig.json', 'tsconfig.host.json', 'tsconfig.client.json', 'tsconfig.base.json', 'vitest.config.ts',
+    ...pkg.files.filter(name => name !== 'lib'),
+  ])) {
+    cpSync(join(root, item), join(candidate, item), { recursive: true, filter: path => basename(path) !== '.DS_Store' })
+  }
+  pnpm(candidate, 'install', '--frozen-lockfile', '--offline', '--ignore-scripts')
+  pnpm(candidate, 'build:runtime')
+  compareTrees(join(candidate, 'lib'), join(root, 'lib'))
+  pnpm(candidate, 'check:types')
+  pnpm(candidate, 'pack', '--pack-destination', scratch)
+  const archive = join(scratch, pkg.name + '-' + pkg.version + '.tgz')
+  run(scratch, 'tar', ['-xzf', archive])
+  verifyPacked(join(scratch, 'package'))
+  verifyInstall('tarball', 'file:' + archive)
+
+  // A disposable, local-only fixture tests Git acquisition without changing the working repository.
+  const git = (...args) => run(candidate, 'git', args)
+  git('init', '--quiet', '--template=')
+  git('add', '--', ...readdirSync(candidate).filter(file => !['.git', 'node_modules'].includes(file)))
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgSign=false', 'commit', '--quiet', '-m', 'fixture')
+  verifyInstall('git', 'git+' + pathToFileURL(candidate).href)
+  console.log('PASS: rebuilt distribution, package links, tarball and Git installs, host, browser and worker')
+} finally {
+  rmSync(scratch, { recursive: true, force: true, maxRetries: 3 })
+}
