@@ -53,6 +53,6 @@ Web 和原生控制台切换 `autoEnableNewModels` 时，先记录当前设置�
 | 会话切号 | 保留 | 订阅新的账号读数，保留其他账号缓存 |
 | 仅改名 | 保留 | 保留读数 |
 
-只有可重试错误显式允许保留且 `source` 与旧读数一致时，胶囊和账号页才会显示带过期标记的旧额度。侧栏遇到读取错误会隐藏旧额度。历史记录还核对账号、时间范围和配置代际，切换后丢弃前一请求的结果。
+套餐额度的缓存与显示由「用量/余额」管理。Go 对已限额窗口按已用 100% 上报，恢复正常后按接口读数上报。历史记录还核对账号、时间范围和配置代际，切换后丢弃前一请求的结果。
 
 相关测试见 [Host 会话流](../tests/host/session-stream.spec.ts)、[Web 会话流](../tests/client/session-stream.spec.tsx)、[共享数据](../tests/client/stores.node.spec.ts)和[额度界面](../tests/client/usage.spec.tsx)。

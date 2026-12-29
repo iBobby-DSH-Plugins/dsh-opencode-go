@@ -21,7 +21,7 @@ https://github.com/iBobby-DSH-Plugins/dsh-opencode-go.git
 You can also choose **Open plugin settings** next to OpenCode Go at the bottom of Settings → Models.
 
 1. Open **Plugins → My plugins → OpenCode Go → Settings → General → Add account** and enter an account name and API key. Use only trusted proxies and gateways. The selected gateway receives credentials and model requests, including chat content, attachments and tool results.
-2. Select a model under **DSH OpenCode Go** and send a message. Select DSH OpenCode Go in Usage/Balance to check plan quotas. Model requests, account selection and history work independently of that optional plugin. The provider ID is `dsh-opencode-go` and the configuration entry ID is `opencode-go`.
+2. Select a model under **DSH OpenCode Go** and send a message. Select DSH OpenCode Go in Usage/Balance to check plan quotas. Model requests, account selection and history work independently of that optional plugin. The provider ID is `dsh-opencode-go` and the configuration entry ID is `opencode-go`. Rate-limited windows report 0% remaining.
 3. Requests continue when the plan runs out. Paid models can incur charges if you enable balance spending in [OpenCode Console](https://opencode.ai/docs/console/go/#usage-beyond-limits).
 
 <details>

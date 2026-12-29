@@ -34,3 +34,15 @@ it('does not choose a fallback account when disabled, unselected or cancelled', 
   await expect(source.read({signal:AbortSignal.abort()})).rejects.toThrow()
   expect(reader).not.toHaveBeenCalled()
 })
+
+it('reports an exhausted window until the rate limit clears', async () => {
+  const cfg = readConfig(Config({ accountMode: 'smart', accounts: [{id:'a',name:'A',apiKeyEnv:'KEY_A'}] }))
+  let limited = true
+  const {source} = goQuotaSource(() => cfg, async () => ({
+    ...await read(), monthly: {...sample(60), status: limited ? 'rate-limited' : 'ok'},
+  }))
+  const query = async () => (await source.read({ signal: new AbortController().signal })).accounts[0]?.windows[2]
+  expect(await query()).toMatchObject({usedPercent:100, resetsAt:Date.parse(sample(60).resetsAt)})
+  limited = false
+  expect(await query()).toMatchObject({usedPercent:60})
+})

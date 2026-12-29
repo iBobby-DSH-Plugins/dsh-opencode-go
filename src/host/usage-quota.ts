@@ -1,3 +1,4 @@
+import { usedPercent } from '../shared/formatters.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { DISPLAY_NAME, PROVIDER_ID, enabledAccounts, previewRefOf, USAGE_WINDOWS, type GoUsage, type OpencodeGoConfig } from '../shared/contracts.ts'
 import type { GoUsageService } from './usage.ts'
@@ -36,7 +37,7 @@ export function goQuotaSource(current: () => Config, read: Reader) {
           const windows = USAGE_WINDOWS.map(key => ({
             id: key === 'rolling' ? 'primary' : key,
             label: key === 'rolling' ? '5h' : key,
-            usedPercent: usage[key].percent,
+            usedPercent: usedPercent(usage[key]),
             resetsAt: Date.parse(usage[key].resetsAt),
             ...(key === 'monthly' ? {} : { windowSeconds: key === 'weekly' ? 604800 : 18000 }),
           }))

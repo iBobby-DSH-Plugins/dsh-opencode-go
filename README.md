@@ -21,7 +21,7 @@ https://github.com/iBobby-DSH-Plugins/dsh-opencode-go.git
 也可从「设置 → 模型」底部的 OpenCode Go 一行点击「打开插件设置」。
 
 1. 打开「插件 → 我的 → OpenCode Go → 设置 → 常规 → 添加账号」，填写账号名称和 API Key。使用自定义网关或代理前先核实地址和信任关系。选择的网关会接收凭据和模型请求，包括对话、附件及工具结果。
-2. 在模型选择器的「DSH OpenCode Go」分组选模型并发送一句话。在「用量/余额」插件中选择 DSH OpenCode Go 查看套餐额度。未安装该插件时仍可聊天、切换账号和查看历史费用。配置文件中的供应商 ID 是 `dsh-opencode-go`，插件配置行 ID 是 `opencode-go`。
+2. 在模型选择器的「DSH OpenCode Go」分组选模型并发送一句话。在「用量/余额」插件中选择 DSH OpenCode Go 查看套餐额度。未安装该插件时仍可聊天、切换账号和查看历史费用。配置文件中的供应商 ID 是 `dsh-opencode-go`，插件配置行 ID 是 `opencode-go`。窗口达到限额时显示剩余 0%。
 3. 套餐额度用完后插件仍会发送请求。若已在 [OpenCode Console](https://opencode.ai/docs/console/go/#usage-beyond-limits) 开启余额支付，付费模型可能继续扣费。
 
 <details>
