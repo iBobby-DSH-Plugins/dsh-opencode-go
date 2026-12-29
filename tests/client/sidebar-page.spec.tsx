@@ -311,7 +311,7 @@ describe('console page shell', () => {
     expect(screen.queryByText(en.sidebarEntryLabel)).toBeNull()
     expect(screen.queryByRole('switch', { name: en.sidebarEntryLabel })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: en.tabAppearance }))
-    expect(screen.getByText(en.appearanceGroupWorkspace)).toBeTruthy()
+    expect(screen.queryByText(en.appearanceGroupWorkspace)).toBeNull()
     expect(screen.getByText(en.appearanceGroupPicker)).toBeTruthy()
     expect(screen.queryByRole('switch', { name: en.sidebarEntryLabel })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: en.tabAbout }))
@@ -379,7 +379,7 @@ describe('console page shell', () => {
 })
 
 describe('console sub-pages', () => {
-  it('shows today UTC KPIs and the three quota windows from the readers', async () => {
+  it('shows UTC history KPIs without live quota windows', async () => {
     const todayCounts = {
       requests: '22', inputTokens: '1000', outputTokens: '500', cacheReadTokens: '3000',
       cacheWrite5mTokens: '0', cacheWrite1hTokens: '0', cacheWriteTokens: '0',
@@ -407,12 +407,7 @@ describe('console sub-pages', () => {
       { accountRef: 'OPENCODE_API_KEY', range: 'today' },
       expect.any(AbortSignal),
     )
-    await waitFor(() => {
-      expect(screen.getByRole('progressbar', { name: en.usage_rolling + ' 0%' })).toBeTruthy()
-    })
-    expect(screen.getByRole('progressbar', { name: en.usage_rolling + ' 0%' }).getAttribute('aria-valuenow')).toBe('0')
-    expect(screen.getByRole('progressbar', { name: en.usage_weekly + ' 18%' }).getAttribute('aria-valuenow')).toBe('18')
-    expect(screen.getByRole('progressbar', { name: en.usage_monthly + ' 21%' }).getAttribute('aria-valuenow')).toBe('21')
+    expect(screen.queryByRole('progressbar')).toBeNull()
     expect(screen.queryByText(en.pageStatusOn)).toBeNull()
   })
 
@@ -461,7 +456,7 @@ describe('console sub-pages', () => {
     fireEvent.change(switcher, { target: { value: RESEARCH.apiKeyEnv } })
     expect(switcher.value).toBe(RESEARCH.apiKeyEnv)
     expect(multiProps.actions.setAccountEnabled).not.toHaveBeenCalled()
-    expect(screen.getByText(en.poolOff)).toBeTruthy()
+    expect(screen.queryByRole('progressbar')).toBeNull()
     unmount()
 
     const enabledMultiProps = pagePropsOf({
@@ -484,17 +479,16 @@ describe('console sub-pages', () => {
     expect(go).toHaveBeenCalledWith('accounts')
   })
 
-  it('renders 3 appearance groups, live pill sandbox and causal inactive styling when usageDisplay is off', () => {
+  it('hides retired quota previews and controls', () => {
     const props = pagePropsOf({
       state: { usageDisplay: field('off'), usagePillStyle: field('concentric') },
     })
     const { container } = render(<SettingsPage tab="appearance" {...props} />)
     expect(screen.getByText(en.appearanceGroupTheme)).toBeTruthy()
     expect(screen.getByText(en.appearanceGroupComposer)).toBeTruthy()
-    expect(screen.getByText(en.appearanceGroupWorkspace)).toBeTruthy()
-    expect(container.querySelector('[data-appearance-sandbox]')).not.toBeNull()
-    expect(screen.getByText(en.usageDisplayOffNote)).toBeTruthy()
-    expect(container.querySelector('[data-inactive="true"]')).not.toBeNull()
+    expect(screen.queryByText(en.appearanceGroupWorkspace)).toBeNull()
+    expect(container.querySelector('[data-appearance-sandbox]')).toBeNull()
+    expect(screen.queryByText(en.usageDisplayLabel)).toBeNull()
   })
 
   it('wires the provider switch', () => {
@@ -507,7 +501,7 @@ describe('console sub-pages', () => {
 
   it('degrades the overview when the host has no history readers', () => {
     render(<OverviewPage {...pagePropsOf({ state: { accounts: accountsStateOf([ACCOUNT]) }, readers: null })} />)
-    expect(screen.getAllByText(en.usageUnavailable).length).toBeGreaterThan(0)
+    expect(screen.queryByText(en.usageUnavailable)).toBeNull()
     expect(screen.getAllByText(en.overviewNoReport).length).toBeGreaterThan(0)
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
@@ -523,8 +517,7 @@ describe('console sub-pages', () => {
     expect(screen.getByText('Research')).toBeTruthy()
     expect(screen.getByText(en.accountsPageHint)).toBeTruthy()
     expect(props.actions.loadAccounts).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('button', { name: en.accountsRefresh }))
-    expect(props.actions.loadAccounts).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: en.accountsRefresh })).toBeNull()
   })
 
   it('opens the card editor from the page add action and submits it', async () => {
@@ -594,38 +587,17 @@ describe('console sub-pages', () => {
     render(<SettingsPage tab="appearance" {...props} />)
     expect(screen.getByText(en.appearanceThemeLabel)).toBeTruthy()
     expect(screen.getByText(en.appearanceTheme_native)).toBeTruthy()
-    expect(screen.getByText(en.showSidebarQuotaLabel)).toBeTruthy()
+    expect(screen.queryByText(en.showSidebarQuotaLabel)).toBeNull()
     expect(screen.getByText(en.showComposerUsageLabel)).toBeTruthy()
     expect(screen.queryByText(en.sidebarQuotaStyleLabel)).toBeNull()
-    expect(screen.getByText(en.usagePillStyleLabel)).toBeTruthy()
-    expect(screen.getByText(en.usagePillBorderLabel)).toBeTruthy()
-    expect(screen.getByText(en.usageDisplayLabel)).toBeTruthy()
+    expect(screen.queryByText(en.usageDisplayLabel)).toBeNull()
     expect(screen.queryByText(en.groupConnection)).toBeNull()
     expect(screen.queryByLabelText(en.baseURLLabel)).toBeNull()
     expect(screen.queryByText(en.advancedSaveHint)).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: en.appearanceTheme_classic }))
     expect(props.actions.edit).toHaveBeenCalledWith('appearanceTheme', 'classic')
-    const usageModes = screen.getByRole('radiogroup', { name: en.usageDisplayLabel })
-    fireEvent.click(within(usageModes).getByRole('radio', { name: en.usageDisplay_off }))
-    expect(props.actions.edit).toHaveBeenCalledWith('usageDisplay', 'off')
-    const styleGroup = screen.getByRole('radiogroup', { name: en.usagePillStyleLabel })
-    expect(within(styleGroup).getAllByRole('radio')).toHaveLength(5)
-    for (const style of ['concentric', 'fill', 'bars', 'rings'] as const) {
-      fireEvent.click(within(styleGroup).getByRole('radio', { name: en[`usagePillStyle_${style}`] }))
-      expect(props.actions.edit).toHaveBeenLastCalledWith('usagePillStyle', style)
-    }
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.sidebarQuotaStyleExpand}`) }))
-    expect(screen.getByText(en.sidebarQuotaStyleLabel)).toBeTruthy()
-    const quotaStyleGroup = screen.getByRole('radiogroup', { name: en.sidebarQuotaStyleLabel })
-    expect(within(quotaStyleGroup).getAllByRole('radio')).toHaveLength(3)
-    fireEvent.click(within(quotaStyleGroup).getByRole('radio', { name: en.sidebarQuotaStyle_gauge }))
-    expect(props.actions.edit).toHaveBeenLastCalledWith('sidebarQuotaStyle', 'gauge')
-    fireEvent.click(screen.getByRole('button', { name: en.sidebarQuotaStyleCollapse }))
-    expect(screen.queryByText(en.sidebarQuotaStyleLabel)).toBeNull()
     fireEvent.click(screen.getByRole('switch', { name: en.showComposerUsageLabel }))
     expect(props.actions.edit).toHaveBeenLastCalledWith('showComposerUsage', 'false')
-    fireEvent.click(screen.getByRole('switch', { name: en.usagePillBorderLabel }))
-    expect(props.actions.edit).toHaveBeenLastCalledWith('usagePillBorder', 'false')
     fireEvent.click(screen.getByRole('button', { name: en.usageAppearanceReset }))
     expect(props.actions.resetField).toHaveBeenCalledWith('appearanceTheme')
     expect(screen.queryByRole('button', { name: en.save })).toBeNull()
@@ -657,7 +629,7 @@ describe('console sub-pages', () => {
       <SettingsPage tab="advanced" {...pagePropsOf({ state: { writable: false } })} />
     </>)
     expect((screen.getByRole('radio', { name: en.appearanceTheme_native }) as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByRole('switch', { name: en.usagePillBorderLabel }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('switch', { name: en.showComposerUsageLabel }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByLabelText(en.baseURLLabel) as HTMLInputElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: en.usageAppearanceReset }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: en.advancedResetAll }) as HTMLButtonElement).disabled).toBe(true)
@@ -707,35 +679,6 @@ describe('console sub-pages', () => {
     const props = pagePropsOf({ state: { models: { status: 'idle' } } })
     render(<SettingsPage tab="models" {...props} />)
     expect(props.actions.loadModels).toHaveBeenCalledTimes(1)
-  })
-
-  it('updates quota progress bars when Refresh quota is clicked on OverviewPage', async () => {
-    const readUsage = vi.fn()
-      .mockResolvedValueOnce({
-        rolling: { percent: 12, status: 'ok', resetsAt: '2026-11-13T08:00:00Z' },
-        weekly: { percent: 34, status: 'ok', resetsAt: '2026-11-16T00:00:00Z' },
-        monthly: { percent: 56, status: 'ok', resetsAt: '2026-12-01T00:00:00Z' },
-      })
-      .mockResolvedValueOnce({
-        rolling: { percent: 45, status: 'ok', resetsAt: '2026-11-13T08:00:00Z' },
-        weekly: { percent: 60, status: 'ok', resetsAt: '2026-11-16T00:00:00Z' },
-        monthly: { percent: 72, status: 'ok', resetsAt: '2026-12-01T00:00:00Z' },
-      })
-    const props = pagePropsOf({
-      state: { accounts: accountsStateOf([ACCOUNT]) },
-      readers: { usageStore: testUsageStore(vi.fn(), readUsage) },
-    })
-    render(<OverviewPage {...props} />)
-    await waitFor(() => {
-      expect(screen.getByRole('progressbar', { name: en.usage_rolling + ' 12%' })).toBeTruthy()
-    })
-    fireEvent.click(screen.getByRole('button', { name: en.usageRefresh }))
-    expect(props.actions.loadAccounts).toHaveBeenCalledTimes(2)
-    await waitFor(() => {
-      expect(screen.getByRole('progressbar', { name: en.usage_rolling + ' 45%' })).toBeTruthy()
-    })
-    expect(readUsage).toHaveBeenLastCalledWith(ACCOUNT.apiKeyEnv)
-    expect(readUsage).toHaveBeenCalledTimes(2)
   })
 
   it('copies a credential-free Markdown diagnostics summary from AboutPage and preserves base rowValue styles on mono cells', async () => {
@@ -817,7 +760,7 @@ describe('console sub-pages', () => {
     })} />)
     expect(screen.queryByText(new RegExp(en.usageLoading))).toBeNull()
     expect(screen.getByText(new RegExp(en.accountsStatusUnknown))).toBeTruthy()
-    expect(screen.getByText(en.usageUnavailable)).toBeTruthy()
+    expect(screen.queryByText(en.usageUnavailable)).toBeNull()
   })
 
   it('suppresses misleading overviewNoReport when there are no accounts, the account is disabled, or service is disabled', () => {

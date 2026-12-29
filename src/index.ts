@@ -17,6 +17,7 @@ import {
   installHostSettings,
   validateGoConfig,
 } from './host/config.ts'
+import { installGoQuota } from './host/usage-quota.ts'
 import { GoUsageService } from './host/usage.ts'
 import { createGoAccountRouter, GoAccountManager, GoAccountsService } from './host/accounts/index.ts'
 import { accountGateway, GoAccountHealth } from './host/accounts/health.ts'
@@ -85,6 +86,7 @@ export function apply(ctx: Context, raw?: OpencodeGoConfig | LiveConfig): void {
     },
     lastSwitch: () => accountManager.lastSwitch(),
   })
+  installGoQuota(ctx, current)
   installDshGoConsole(ctx, { current, accountManager })
   installDshGoUsage(ctx, { current, accountManager })
   const logger = {

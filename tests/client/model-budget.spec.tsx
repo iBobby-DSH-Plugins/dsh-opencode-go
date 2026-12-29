@@ -70,7 +70,7 @@ describe('ModelBudget', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.modelBudgetSave })) })
     expect(setContext).toHaveBeenCalledExactlyOnceWith(200_000)
     expect(context).toHaveProperty('value', '200')
-    expect(screen.getByText(en.modelBudgetSaved)).toBeTruthy()
+    expect(screen.queryByText('Saved.')).toBeNull()
 
     // Parent applies the saved value, then receives an external update: input must stay synced.
     rerender(<ModelBudget {...props({ contextWindow: 200_000, onSetContextWindow: setContext })} />)
@@ -115,7 +115,7 @@ describe('ModelBudget', () => {
     rerender(<ModelBudget key={otherModel.id} {...props({ model: otherModel, onSetContextWindow: setContext })} />)
     await act(async () => { deferred.resolve(true); await Promise.resolve() })
     expect(screen.getByLabelText(en.modelBudgetContextLabel)).toHaveProperty('value', '')
-    expect(screen.queryByText(en.modelBudgetSaved)).toBeNull()
+    expect(screen.queryByText('Saved.')).toBeNull()
 
     // Background prop refresh must not wipe an active dirty draft on the same model.
     fireEvent.change(screen.getByLabelText(en.modelBudgetContextLabel), { target: { value: '128' } })
@@ -151,7 +151,7 @@ describe('ModelBudget', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.modelBudgetResetAria })) })
     expect(setContext).toHaveBeenCalledExactlyOnceWith(null)
-    expect(screen.getByText(en.modelBudgetResetDone)).toBeTruthy()
+    expect(screen.queryByText('Reset to default.')).toBeNull()
 
     // Clearing the field (including whitespace) and saving resets to null and normalizes to empty.
     setContext.mockClear()

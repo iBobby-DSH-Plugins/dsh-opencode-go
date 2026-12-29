@@ -135,7 +135,7 @@ export const DEFAULT_CONFIG: Readonly<OpencodeGoConfig> = PlainConfig()
 export type LiveConfig = { [K in keyof OpencodeGoConfig]-?: { get(): OpencodeGoConfig[K] } }
 
 const DSH_GO_HIDDEN_FIELDS = new Set<keyof typeof fields>([
-  'sidebarEntry', 'usageDisplay', 'showSidebarQuota', 'showComposerUsage', 'sidebarQuotaStyle', 'showModelMultiplier',
+  'sidebarEntry', 'usageDisplay', 'showSidebarQuota', 'showComposerQuota', 'showComposerUsage', 'sidebarQuotaStyle', 'showModelMultiplier',
   'usagePillStyle', 'usagePanelStyle', 'usagePillBorder', 'usagePillMonthlyBorder', 'appearanceTheme',
   'apiKeyEnv', 'accountMode', 'singleAccountId', 'accounts', 'autoEnableNewModels', 'knownModelIds', 'deferredModelIds', 'modelVisibility',
   'modelDefaultEffort', 'modelContextWindows',

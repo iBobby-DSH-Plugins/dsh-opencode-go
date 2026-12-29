@@ -1,5 +1,5 @@
 import css from './Section.module.css'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, closeTopModal, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '../i18n/index.ts'
 import { type HostScheme, HostSchemeProvider, useGoThemeTokens } from '../theme/host-scheme.ts'
 import { themeStyle } from '../theme/tokens.ts'
@@ -12,6 +12,22 @@ import { AccountsCard } from './Accounts.tsx'
 import { AdvancedSettings } from './Advanced.tsx'
 import { AppearanceSettings } from './Appearance.tsx'
 import { ModelsSettings } from './Models.tsx'
+
+export function OpenCodeGoLink({ t, open }: { t: Translate; open: () => void }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+      flexWrap: 'wrap', padding: '12px 16px', fontSize: 14, fontWeight: 500,
+      border: '0.5px solid var(--dsw-alias-settings-card-stroke)', borderRadius: 'var(--dsw-radius-xl)',
+      background: 'var(--dsw-alias-settings-card-fill)', color: 'var(--dsw-alias-label-primary)' }}>
+      <span>{t('nav')}</span>
+      <Button type="button" size="sm" variant="outline" aria-label={`${t('nav')} · ${t('openPlugin')}`}
+        onClick={event => {
+          open()
+          closeTopModal(event.currentTarget.ownerDocument)
+        }}>{t('openPlugin')}</Button>
+    </div>
+  )
+}
 
 const SETTINGS_TABS = ['overview', 'models', 'appearance', 'advanced'] as const
 type SettingsTab = typeof SETTINGS_TABS[number]
@@ -134,16 +150,8 @@ function Loaded(props: SectionProps) {
     { id: 'advanced', label: t('settingsTabAdvanced'), mark: advancedMarked ? 'override' : undefined },
   ]
   return (
-    <div className={css.page} style={themeStyle(tokens)}>
+    <div className={css.page} data-theme={state.appliedAppearanceTheme} style={themeStyle(tokens)}>
       <div ref={pageBodyRef} className={css.pageBody}>
-      <div className={css.pageTop}>
-        {handleOpenPage
-          ? <div className={css.head}>
-            <h2 className={css.title}>{t('titleLabel')}</h2>
-            <Button variant="outline" size="sm" onClick={() => { handleOpenPage() }}>{t('openFullPage')}</Button>
-          </div>
-          : <h2 className={css.title}>{t('titleLabel')}</h2>}
-      </div>
       <div className={css.pageTabs} role="tablist" aria-label={t('settingsTabsLabel')}>
         {tabs.map((item, index) => <button key={item.id} type="button" role="tab" id={`opencode-go-tab-${item.id}`}
           aria-selected={tab === item.id} aria-controls={`opencode-go-panel-${item.id}`}
@@ -198,6 +206,9 @@ function Loaded(props: SectionProps) {
             {t('discard')}
           </Button>
         </> : null}
+        {handleOpenPage
+          ? <Button variant="outline" size="sm" onClick={() => { handleOpenPage() }}>{t('openFullPage')}</Button>
+          : null}
         <a className={css.starLink} href="https://github.com/iBobby-DSH-Plugins/dsh-opencode-go"
           target="_blank" rel="noopener noreferrer" title={t('starProjectTitle')}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false">

@@ -149,6 +149,9 @@ export function themeStyle(tokens: GoThemeTokens): CSSProperties {
     '--go-bg': tokens.bg,
     '--go-surface': tokens.surface,
     '--go-surface-2': tokens.surface2,
+    '--go-tab-track': tokens === GO_THEME_TOKENS.native[scheme] ? 'var(--dsw-alias-bg-module-platform)' : tokens.surface2,
+    '--go-tab-fill': tokens === GO_THEME_TOKENS.native[scheme] ? 'var(--dsw-alias-bg-layer-3)' : tokens.surface,
+    '--go-tab-border': tokens === GO_THEME_TOKENS.native[scheme] ? 'var(--dsw-alias-border-l3)' : tokens.border,
     '--go-surface-sunken': dark
       ? `color-mix(in srgb, ${tokens.bg} 55%, ${tokens.surface})`
       : `color-mix(in srgb, ${tokens.surface2} 95%, #000000)`,

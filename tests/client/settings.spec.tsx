@@ -133,137 +133,16 @@ describe("settings page and catalog capacities", () => {
       }
     })
 
-    it('keeps appearance on its own tab and applies all four edits immediately', () => {
+    it('keeps theme and consumption controls but removes quota preferences', () => {
       const reading = actions()
       renderSection(stateOf(), reading, { foldedModels: true })
-      expect(screen.queryByRole('switch', { name: en.showSidebarQuotaLabel })).toBeNull()
-      expect(screen.queryByRole('switch', { name: en.usagePillBorderLabel })).toBeNull()
-      expect(screen.queryByRole('radiogroup', { name: en.usagePillMonthlyBorderLabel })).toBeNull()
-      expect(screen.queryByRole('radiogroup', { name: en.appearanceThemeLabel })).toBeNull()
-      expect(screen.queryByRole('radiogroup', { name: en.usagePillStyleLabel })).toBeNull()
       selectTab('appearance')
-      const panel = document.getElementById('opencode-go-panel-appearance') as HTMLElement
-      expect(panel.textContent).toContain(en.usageDisplayLabel)
-      expect(panel.textContent).toContain(en.usageDisplaySummary)
-      expect(within(panel).getByRole('button', { name: en.usageDisplayHint })).toBeTruthy()
-      expect(within(panel).getByRole('button', { name: en.showSidebarQuotaHint })).toBeTruthy()
-      expect(en.showSidebarQuotaHint).toContain('dragged by its header')
-      expect(en.showSidebarQuotaHint).toContain('resized from either edge')
-      expect(zh.showSidebarQuotaHint).toContain('标题栏')
-      expect(zh.showSidebarQuotaHint).toContain('调宽')
-      expect(within(panel).getByRole('button', { name: en.showModelMultiplierHint })).toBeTruthy()
-      expect(en.showModelMultiplierHint).toMatch(/turn off/i)
-      expect(zh.showModelMultiplierHint).toContain('关闭后')
-      expect(panel.textContent).toContain(en.usagePillBorderSummary)
-      expect(panel.textContent).toContain(en.usagePillMonthlyBorderSummary)
-      expect(panel.textContent).toContain(en.showSidebarQuotaSummary)
-      expect(panel.textContent).toContain(en.showModelMultiplierSummary)
-      const theme = screen.getByRole('radiogroup', { name: en.appearanceThemeLabel })
-      expect(panel.contains(theme)).toBe(true)
-      expect(within(theme).getByRole<HTMLInputElement>('radio', { name: en.appearanceTheme_native }).checked).toBe(true)
-      fireEvent.click(within(theme).getByRole('radio', { name: en.appearanceTheme_classic }))
+      expect(screen.queryByText(en.usageDisplayLabel)).toBeNull()
+      expect(screen.queryByText(en.showSidebarQuotaLabel)).toBeNull()
+      expect(screen.queryByText(en.usagePillStyleLabel)).toBeNull()
+      expect(screen.getByRole('switch', { name: en.showComposerUsageLabel })).toBeTruthy()
+      fireEvent.click(screen.getByRole('radio', { name: en.appearanceTheme_classic }))
       expect(reading.edit).toHaveBeenCalledWith('appearanceTheme', 'classic')
-      const toggle = screen.getByRole('switch', { name: en.showSidebarQuotaLabel })
-      expect(toggle.getAttribute('aria-checked')).toBe('false')
-      fireEvent.click(toggle)
-      expect(reading.edit).toHaveBeenCalledWith('showSidebarQuota', 'true')
-      const group = screen.getByRole('radiogroup', { name: en.usagePillStyleLabel })
-      const normalToggle = within(group).getByRole('button', { name: en.appearanceSandboxNormalToggle })
-      const alertToggle = within(group).getByRole('button', { name: en.appearanceSandboxAlertToggle })
-      const preview = () => group.querySelector('[data-pill-style="badge"]') as HTMLElement
-      expect(normalToggle.getAttribute('aria-pressed')).toBe('true')
-      expect(alertToggle.getAttribute('aria-pressed')).toBe('false')
-      expect(preview().getAttribute('data-monthly-border')).toBeNull()
-      expect(preview().parentElement!.querySelector('path[stroke-dasharray]')).toBeNull()
-      fireEvent.click(alertToggle)
-      expect(normalToggle.getAttribute('aria-pressed')).toBe('false')
-      expect(alertToggle.getAttribute('aria-pressed')).toBe('true')
-      expect(within(group).getAllByText(en.appearanceSandboxAccount).length).toBeGreaterThan(0)
-      expect(preview().getAttribute('data-monthly-border')).toBe('')
-      expect(preview().parentElement!.querySelector('path[stroke-dasharray="62 100"]')).not.toBeNull()
-      expect(group.textContent).not.toContain(`${en.usageMonthShort} 62%`)
-      fireEvent.click(normalToggle)
-      expect(normalToggle.getAttribute('aria-pressed')).toBe('true')
-      expect(preview().getAttribute('data-monthly-border')).toBeNull()
-      expect(within(group).getAllByRole('radio')).toHaveLength(5)
-      expect(within(group).getByRole<HTMLInputElement>('radio', { name: en.usagePillStyle_badge }).checked).toBe(true)
-      for (const style of ['concentric', 'fill', 'bars', 'rings'] as const) {
-        fireEvent.click(within(group).getByRole('radio', { name: en[`usagePillStyle_${style}`] }))
-        expect(reading.edit).toHaveBeenLastCalledWith('usagePillStyle', style)
-      }
-      const panelGroup = screen.getByRole('radiogroup', { name: en.usagePanelStyleLabel })
-      expect(within(panelGroup).getAllByRole('radio')).toHaveLength(3)
-      expect(panelGroup.textContent).toContain(en.usagePanelStyleTag_precision)
-      expect(panelGroup.textContent).toContain(en.usagePanelStyleTag_tonal)
-      expect(panelGroup.textContent).toContain(en.usagePanelStyleTag_segmented)
-      expect(within(panelGroup).getByRole<HTMLInputElement>('radio', { name: en.usagePanelStyle_precision }).checked).toBe(true)
-      for (const style of ['tonal', 'segmented'] as const) {
-        fireEvent.click(within(panelGroup).getByRole('radio', { name: en[`usagePanelStyle_${style}`] }))
-        expect(reading.edit).toHaveBeenLastCalledWith('usagePanelStyle', style)
-      }
-      const borderToggle = screen.getByRole('switch', { name: en.usagePillBorderLabel })
-      expect(borderToggle.getAttribute('aria-checked')).toBe('true')
-      fireEvent.click(borderToggle)
-      expect(reading.edit).toHaveBeenLastCalledWith('usagePillBorder', 'false')
-      const monthlyGroup = screen.getByRole('radiogroup', { name: en.usagePillMonthlyBorderLabel })
-      expect(within(monthlyGroup).getByRole('radio', { name: en.usagePillMonthlyBorder_alert }).getAttribute('aria-checked')).toBe('true')
-      for (const mode of ['off', 'always', 'alert'] as const) {
-        fireEvent.click(within(monthlyGroup).getByRole('radio', { name: en[`usagePillMonthlyBorder_${mode}`] }))
-        expect(reading.edit).toHaveBeenLastCalledWith('usagePillMonthlyBorder', mode)
-      }
-      const multiplierToggle = screen.getByRole('switch', { name: en.showModelMultiplierLabel })
-      expect(multiplierToggle.getAttribute('aria-checked')).toBe('true')
-      fireEvent.click(multiplierToggle)
-      expect(reading.edit).toHaveBeenLastCalledWith('showModelMultiplier', 'false')
-      expect(reading.save).not.toHaveBeenCalled()
-    })
-
-    it('previews monthly border progress without text alerts and respects the border alert setting', () => {
-      renderSection(stateOf({ usagePillStyle: field('concentric'), showSidebarQuota: field('true') }), actions(), { foldedModels: true })
-      selectTab('appearance')
-      const group = screen.getByRole('radiogroup', { name: en.usagePillStyleLabel })
-      const alertToggle = within(group).getByRole('button', { name: en.appearanceSandboxAlertToggle })
-      fireEvent.click(alertToggle)
-      const preview = () => group.querySelector('[data-pill-style="concentric"]') as HTMLElement
-      expect(preview().getAttribute('data-monthly-border')).toBe('')
-      expect(preview().querySelector('[data-role="rolling"]')?.getAttribute('data-level')).toBe('normal')
-      expect(preview().querySelector('[data-role="weekly"]')?.getAttribute('data-level')).toBe('normal')
-      expect(preview().parentElement!.querySelectorAll('path[pathLength="100"]')).toHaveLength(2)
-      expect(preview().parentElement!.querySelector('path[stroke-dasharray="62 100"]')).not.toBeNull()
-      expect(preview().textContent).not.toContain(`${en.usageMonthShort} 62%`)
-      expect(within(preview()).getByText(en.appearanceSandboxAccount)).toBeTruthy()
-    })
-
-    it('omits the preview border alert when the border alert setting is off', () => {
-      renderSection(stateOf({ usagePillStyle: field('concentric'), usagePillMonthlyBorder: field('off') }), actions(), { foldedModels: true })
-      selectTab('appearance')
-      const group = screen.getByRole('radiogroup', { name: en.usagePillStyleLabel })
-      fireEvent.click(within(group).getByRole('button', { name: en.appearanceSandboxAlertToggle }))
-      const preview = group.querySelector('[data-pill-style="concentric"]') as HTMLElement
-      expect(preview.getAttribute('data-monthly-border')).toBeNull()
-      expect(preview.parentElement!.querySelector('path[stroke-dasharray]')).toBeNull()
-    })
-
-    it('previews monthly progress even in normal mode when monthly border is set to always', () => {
-      renderSection(stateOf({ usagePillStyle: field('rings'), usagePillMonthlyBorder: field('always') }), actions(), { foldedModels: true })
-      selectTab('appearance')
-      const group = screen.getByRole('radiogroup', { name: en.usagePillStyleLabel })
-      const preview = group.querySelector('[data-pill-style="rings"]') as HTMLElement
-      expect(preview.getAttribute('data-monthly-border')).toBe('')
-      expect(preview.parentElement!.querySelector('path[stroke-dasharray="38 100"]')).not.toBeNull()
-    })
-
-    it('restores visual previews for every sidebar quota layout', () => {
-      renderSection(stateOf({ showSidebarQuota: field('true') }), actions(), { foldedModels: true })
-      selectTab('appearance')
-      for (const style of ['segmented', 'gauge', 'compact'] as const) {
-        const radio = screen.getByRole('radio', { name: en[`sidebarQuotaStyle_${style}`] })
-        const card = radio.closest('label') as HTMLElement
-        const preview = card.querySelector(`[data-style="${style}"]`)
-        expect(preview?.getAttribute('aria-hidden')).toBe('true')
-        expect(preview?.querySelector('svg')).toBeTruthy()
-        expect(card.textContent).toContain(en[`sidebarQuotaStyleTag_${style}`])
-      }
     })
 
     it('keeps the applied page theme Native while a Classic draft is only previewed', () => {
@@ -273,8 +152,7 @@ describe("settings page and catalog capacities", () => {
       selectTab('appearance')
       const theme = screen.getByRole('radiogroup', { name: en.appearanceThemeLabel })
       expect(within(theme).getByRole<HTMLInputElement>('radio', { name: en.appearanceTheme_classic }).checked).toBe(true)
-      const previews = within(theme).getAllByText(`${en.usageRollingShort} 24% · ${en.usageWeekShort} 48%`)
-      expect(previews.some(sample => sample.parentElement?.style.getPropertyValue('--go-display-font').includes('Anthropic Serif'))).toBe(true)
+      expect(within(theme).queryByText(/24%/)).toBeNull()
       expect(page.style.getPropertyValue('--go-display-font')).toContain('--dsw-font-family')
     })
 
@@ -289,20 +167,11 @@ describe("settings page and catalog capacities", () => {
       })
       const store = renderSection(state, reading)
       selectTab('appearance')
-      const styleGroup = screen.getByRole('radiogroup', { name: en.usagePillStyleLabel })
-      expect(Array.from(styleGroup.querySelectorAll('[data-pill-border]')).every(node => node.getAttribute('data-pill-border') === 'false')).toBe(true)
       fireEvent.click(screen.getByRole('button', { name: en.usageAppearanceReset }))
-      expect(reading.resetField.mock.calls).toEqual([['appearanceTheme'], ['showSidebarQuota'], ['usagePillStyle'], ['usagePillBorder'], ['usagePillMonthlyBorder']])
+      expect(reading.resetField.mock.calls).toEqual([['appearanceTheme']])
       act(() => { store.set({ ...state, writable: false }) })
-      expect(screen.getByRole<HTMLButtonElement>('switch', { name: en.showSidebarQuotaLabel }).disabled).toBe(true)
-      expect(screen.getByRole<HTMLButtonElement>('switch', { name: en.usagePillBorderLabel }).disabled).toBe(true)
-      for (const radio of within(screen.getByRole('radiogroup', { name: en.usagePillMonthlyBorderLabel })).getAllByRole<HTMLButtonElement>('radio')) {
-        expect(radio.disabled).toBe(true)
-      }
+      expect(screen.getByRole<HTMLButtonElement>('switch', { name: en.showComposerUsageLabel }).disabled).toBe(true)
       for (const radio of within(screen.getByRole('radiogroup', { name: en.appearanceThemeLabel })).getAllByRole<HTMLInputElement>('radio')) {
-        expect(radio.disabled).toBe(true)
-      }
-      for (const radio of within(styleGroup).getAllByRole<HTMLInputElement>('radio')) {
         expect(radio.disabled).toBe(true)
       }
     })
@@ -423,30 +292,6 @@ describe("settings page and catalog capacities", () => {
       expect(reading.resetField).toHaveBeenCalledWith('transport')
     })
 
-    it('keeps the three usage display modes on the appearance tab and applies them immediately', () => {
-      const reading = actions()
-      renderSection(stateOf({ usageDisplay: field('always', { overridden: true }) }), reading)
-      expect(screen.queryByRole('radiogroup', { name: en.usageDisplayLabel })).toBeNull()
-      selectTab('appearance')
-      const group = screen.getByRole('radiogroup', { name: en.usageDisplayLabel })
-      const choices = within(group).getAllByRole('radio')
-      expect(choices.map(choice => choice.textContent))
-        .toEqual([en.usageDisplay_auto, en.usageDisplay_always, en.usageDisplay_off])
-      expect(choices[1].getAttribute('aria-checked')).toBe('true')
-      fireEvent.click(choices[2])
-      expect(reading.edit).toHaveBeenCalledWith('usageDisplay', 'off')
-      expect(reading.save).not.toHaveBeenCalled()
-      fireEvent.click(screen.getByRole('button', { name: en.usageAppearanceReset }))
-      expect(reading.resetField).toHaveBeenCalledWith('usageDisplay')
-    })
-
-    it('disables usage display editing in a read-only deployment', () => {
-      renderSection(stateOf({ writable: false }))
-      selectTab('appearance')
-      const choices = within(screen.getByRole('radiogroup', { name: en.usageDisplayLabel })).getAllByRole('radio')
-      expect(choices.every(choice => (choice as HTMLButtonElement).disabled)).toBe(true)
-    })
-
     it('groups the sidebar entry with sidebar appearance and separates the model picker', () => {
       const reading = actions()
       renderSection(stateOf(), reading, { foldedModels: true })
@@ -512,7 +357,7 @@ describe("settings page and catalog capacities", () => {
     })
 
     it('reports a refused appearance write from the appearance card only', () => {
-      renderSection(stateOf({ writeFailed: 'usageDisplay' }), {}, { foldedModels: true })
+      renderSection(stateOf({ writeFailed: 'appearanceTheme' }), {}, { foldedModels: true })
       selectTab('appearance')
       const appearance = document.getElementById('opencode-go-panel-appearance') as HTMLElement
       expect(within(appearance).getByRole('alert').textContent).toBe(en.immediateWriteFailed)
@@ -526,18 +371,6 @@ describe("settings page and catalog capacities", () => {
       const card = advanced.querySelector('p')!
       expect(card.textContent).toBe(en.advancedSaveHint)
       expect(advanced.textContent!.indexOf(en.advancedSaveHint)).toBeLessThan(advanced.textContent!.indexOf(en.groupConnection))
-    })
-
-    it('moves the segmented selection with the arrow keys', () => {
-      const reading = actions()
-      renderSection(stateOf({ usageDisplay: field('auto') }), reading)
-      selectTab('appearance')
-      const group = screen.getByRole('radiogroup', { name: en.usageDisplayLabel })
-      within(group).getAllByRole('radio')[0].focus()
-      fireEvent.keyDown(group, { key: 'ArrowRight' })
-      expect(reading.edit).toHaveBeenLastCalledWith('usageDisplay', 'always')
-      fireEvent.keyDown(group, { key: 'ArrowLeft' })
-      expect(reading.edit).toHaveBeenLastCalledWith('usageDisplay', 'off')
     })
 
     it('hangs each hint off its field description, not a visible line', () => {
@@ -566,13 +399,12 @@ describe("settings page and catalog capacities", () => {
       expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toBe(en.baseURLHint)
     })
 
-    it('keeps quota display above the appearance controls and out of the advanced tab', () => {
+    it('keeps quota controls out of both appearance and advanced tabs', () => {
       renderSection(stateOf())
       selectTab('appearance')
       const appearance = document.getElementById('opencode-go-panel-appearance')?.textContent ?? ''
-      expect(appearance).toContain(en.usageDisplayLabel)
-      expect(appearance).toContain(en.showSidebarQuotaLabel)
-      expect(appearance.indexOf(en.usageDisplayLabel)).toBeLessThan(appearance.indexOf(en.showSidebarQuotaLabel))
+      expect(appearance).not.toContain(en.usageDisplayLabel)
+      expect(appearance).not.toContain(en.showSidebarQuotaLabel)
 
       selectTab('advanced')
       const advanced = document.getElementById('opencode-go-panel-advanced')?.textContent ?? ''
@@ -861,7 +693,7 @@ describe("settings page and catalog capacities", () => {
 
     it('orders the tabs as overview, models, appearance and advanced', () => {
       renderSection(stateOf({ models: listing([{ id: 'm', name: 'Model' }]) }))
-      expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(en.titleLabel)
+      expect(screen.queryByRole('heading', { name: en.titleLabel })).toBeNull()
       const labels = within(screen.getByRole('tablist', { name: en.settingsTabsLabel }))
         .getAllByRole('tab').map(tab => tab.textContent)
       expect(labels).toEqual([en.settingsTabOverview, en.settingsTabModels, en.settingsTabAppearance, en.settingsTabAdvanced])
@@ -996,7 +828,7 @@ describe("settings page and catalog capacities", () => {
       selectTab('appearance')
       fireEvent.click(screen.getByRole('button', { name: en.usageAppearanceReset }))
       expect(edits.resetField.mock.calls.map(call => call[0]).sort())
-        .toEqual(['baseURL', 'showSidebarQuota', 'usageDisplay', 'usagePillBorder', 'usagePillStyle'])
+        .toEqual(['baseURL'])
     })
 
     it('disables retryMaxRetries and retryStreamClosed in the Advanced UI when retryMode is always', () => {
@@ -1312,7 +1144,7 @@ describe("advanced settings reset", () => {
     } finally { controller.dispose() }
   })
 
-  it('blocks concurrent writes and locks usageDisplay and model toggles while immediate writes are in flight', async () => {
+  it('blocks concurrent writes and locks usage controls and model toggles while immediate writes are in flight', async () => {
     const t = translator()
     const host = createConfigForm<OpencodeGoSettings>()
     const gate = Promise.withResolvers<boolean>()
@@ -1331,11 +1163,11 @@ describe("advanced settings reset", () => {
       render(<OpencodeGoSection {...injected} useOpencodeGo={bindSnapshotSelector(injected.hooks.opencodeGo)} t={t} />)
       await act(async () => { await Promise.resolve() })
 
-      // Start an immediate write (usageDisplay) and keep it pending.
+      // Start an immediate appearance write and keep it pending.
       fireEvent.click(screen.getByRole('tab', { name: en.settingsTabAppearance }))
-      const alwaysRadio = screen.getByRole<HTMLButtonElement>('radio', { name: en.usageDisplay_always })
-      fireEvent.click(alwaysRadio)
-      expect(alwaysRadio.disabled).toBe(true)
+      const toggle = screen.getByRole<HTMLButtonElement>('switch', { name: en.showComposerUsageLabel })
+      fireEvent.click(toggle)
+      expect(toggle.disabled).toBe(true)
 
       // Controller must block concurrent picker / staged saves while immediateSaving > 0.
       injected.edit('refreshMinutes', '120')
@@ -1528,7 +1360,7 @@ describe("installed Host locale and theme services", () => {
 
   function expectCopy(active: 'zh' | 'en'): void {
     const copy = active === 'zh' ? zh : en
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(copy.titleLabel)
+    expect(screen.getByRole('tablist', { name: copy.settingsTabsLabel })).toBeTruthy()
     expect(screen.getAllByText(copy.newBadge).length).toBeGreaterThan(0)
     expect(screen.getByText(copy.configurationMissing)).toBeTruthy()
     expect(screen.getByRole('button', { name: copy.modelsRefresh })).toBeTruthy()
@@ -2117,7 +1949,7 @@ describe('client registration and remote lifecycle', () => {
     Object.assign(harness.ctx.remote, { opencodeGoUsage: { read, readAccount: read } })
     apply(harness.ctx as never)
     const entries = harness.slotsRegister.mock.calls as unknown as Array<[{ id: string; inject: (session: string) => UsagePillProps }]>
-    const props = entries.find(([entry]) => entry.id === 'opencode-go-usage')![0].inject('session-a')
+    const props = entries.find(([entry]) => entry.id === 'opencode-go-account')![0].inject('session-a')
     return { ...harness, props }
   }
 
@@ -2126,15 +1958,13 @@ describe('client registration and remote lifecycle', () => {
     apply(harness.ctx as never)
     expect(harness.configForms.get).toHaveBeenCalledExactlyOnceWith('opencode-go')
     expect(harness.localeRegister).toHaveBeenCalledWith('settings.opencode-go', { en, zh })
-    expect(harness.slotsInject).toHaveBeenCalledWith('settings.section', expect.any(Function))
+    expect(harness.slotsInject).toHaveBeenCalledWith('plugins.bundle.config', expect.any(Function))
     const registrations = harness.slotsRegister.mock.calls as unknown as Array<[
-      { name: string; id: string; label?: () => string; inject?: () => { getLocale: () => string } }, unknown,
+      { name: string; key: string; inject?: () => { getLocale: () => string } }, unknown,
     ]>
-    const iconSeat = registrations.find(([entry]) => entry.name === 'settings.section.icon')
-    expect(iconSeat?.[0].id).toBe('opencode-go')
-    const [registration, component] = registrations.find(([entry]) => entry.name === 'settings.section')!
-    expect(registration.id).toBe('opencode-go')
-    expect(registration.label!()).toBe(en.nav)
+    expect(registrations.some(([entry]) => entry.name.startsWith('settings.'))).toBe(false)
+    const [registration, component] = registrations.find(([entry]) => entry.name === 'plugins.bundle.config')!
+    expect(registration.key).toBe('dsh-opencode-go')
     expect(registration.inject!().getLocale()).toBe('en')
     expect(component).toBe(OpencodeGoSection)
     expect(harness.listeners.size).toBe(1)
@@ -2153,6 +1983,7 @@ describe('client registration and remote lifecycle', () => {
         'configForms,remote.opencodeGoAccounts,remote.opencodeGoModels,remote.opencodeGoUsage',
         'layout',
         'modelDirectories',
+        'pluginNavigation',
         'remote.opencodeGoAnalytics',
         'remote.opencodeGoSessionUsage',
       ].sort())
@@ -2251,7 +2082,7 @@ describe('client registration and remote lifecycle', () => {
     Object.assign(harness.ctx.remote, { session: {}, opencodeGoUsage: { read } })
     apply(harness.ctx as never)
     const registrations = harness.slotsRegister.mock.calls as unknown as Array<[{ id: string; inject: (sessionId: string) => UsagePillProps }]>
-    const registration = registrations.find(([entry]) => entry.id === 'opencode-go-usage')![0]
+    const registration = registrations.find(([entry]) => entry.id === 'opencode-go-account')![0]
     const face = registration.inject('session-a')
     expect(face.directory).toBe(directory)
     expect(face.settings).toBe(harness.settings.form)
@@ -2272,55 +2103,19 @@ describe('client registration and remote lifecycle', () => {
     expect(harness.listeners.size).toBe(0)
   })
 
-  it('registers sidebar quota at the root without requiring a conversation or model directory', async () => {
+  it('does not mount legacy quota surfaces even when previously enabled', async () => {
     const harness = clientHarness()
-    harness.settings.publish({ value: { showSidebarQuota: true, usageDisplay: 'off', apiKeyEnv: 'ACCOUNT_A', accounts: [
-      { id: 'a', name: 'Primary', apiKeyEnv: 'ACCOUNT_A' }, { id: 'b', name: 'Backup', apiKeyEnv: 'ACCOUNT_B' },
-    ] } })
-    const original = harness.settings.form.getSnapshot()
-    const window = { status: 'ok', percent: 12, resetsAt: '2026-12-01T00:00:00Z' }
-    const read = vi.fn(async () => ({ ok: true, value: { rolling: window, weekly: window, monthly: window } }))
-    const readAccount = vi.fn(async (_ref: string) => ({ ok: true, value: { rolling: window, weekly: window, monthly: window } }))
-    Object.assign(harness.ctx.remote, { opencodeGoUsage: { read, readAccount } })
+    harness.settings.publish({value:{showSidebarQuota:true,usageDisplay:'always'}})
     apply(harness.ctx as never)
-    expect(harness.slotsInject).toHaveBeenCalledWith('sidebar.footer.action', expect.any(Function))
-    expect(harness.slotsInject).toHaveBeenCalledWith('shell.overlay', expect.any(Function))
-    expect(harness.slotsInject).not.toHaveBeenCalledWith('conversation.input.right', expect.any(Function))
-    const registrations = harness.slotsRegister.mock.calls as unknown as Array<[
-      { id: string; name: string; inject: () => Omit<SidebarQuotaProps, 'wide'> }, unknown,
-    ]>
-    const [registration, component] = registrations.find(([entry]) => entry.id === 'opencode-go-sidebar-quota')!
-    expect(registration.name).toBe('sidebar.footer.action')
-    expect(component).toBe(SidebarQuota)
-    const overlay = registrations.find(([entry]) => entry.id === 'opencode-go-sidebar-quota-overlay')!
-    expect(overlay[0].name).toBe('shell.overlay')
-    expect(overlay[1]).toBe(SidebarQuotaOverlay)
-    const props = registration.inject()
-    expect(props.describeCredentials).toBeTypeOf('function')
-    expect(props.openSettings).toBeTypeOf('function')
-    expect(props.placement).toBeDefined()
-    harness.ctx.remote.credentials.describe.mockResolvedValueOnce({ ok: false, error: new Error('credentials unavailable') })
-    await expect(props.describeCredentials!(['ACCOUNT_A'])).rejects.toThrow('credentials unavailable')
-    let view!: ReturnType<typeof render>
-    await act(async () => { view = render(<SidebarQuota {...props} wide />) })
-    expect(screen.getByText('OpenCode Go')).toBeTruthy()
-    expect(readAccount).toHaveBeenCalledExactlyOnceWith('ACCOUNT_A')
-    fireEvent.click(screen.getByRole('button', { name: `${en.sidebarChooseAccount}: Primary` }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Backup' })) })
-    expect(readAccount).toHaveBeenLastCalledWith('ACCOUNT_B')
-    expect(screen.getByRole('button', { name: `${en.sidebarChooseAccount}: Backup` })).toBeTruthy()
-    expect(read).not.toHaveBeenCalled()
-    expect(harness.ctx.remote.opencodeGoAccounts.execute).not.toHaveBeenCalled()
-    expect(harness.settings.form.getSnapshot()).toBe(original)
-    expect(harness.settings.set).not.toHaveBeenCalled()
-    expect(harness.settings.mutate).not.toHaveBeenCalled()
-    view.unmount()
+    expect(harness.slotsInject).not.toHaveBeenCalledWith('sidebar.footer.action', expect.any(Function))
+    expect(harness.slotsInject).not.toHaveBeenCalledWith('shell.overlay', expect.any(Function))
+    expect(harness.ctx.remote.opencodeGoUsage.read).not.toHaveBeenCalled()
     await harness.dispose()
-    expect(harness.listeners.size).toBe(0)
   })
 
   it('reads analytics through a remote bound after the sidebar surface mounted', async () => {
     const harness = clientHarness({ deferAnalytics: true })
+    Object.assign(harness.ctx, { modelDirectories: { directoryFor: () => ({store: {}}) } })
     harness.settings.publish({ value: { showSidebarQuota: true, apiKeyEnv: 'ACCOUNT_A', accounts: [
       { id: 'a', name: 'Primary', apiKeyEnv: 'ACCOUNT_A' },
     ] } })
@@ -2333,7 +2128,7 @@ describe('client registration and remote lifecycle', () => {
     const registrations = harness.slotsRegister.mock.calls as unknown as Array<[
       { id: string; inject: () => Omit<SidebarQuotaProps, 'wide'> }, unknown,
     ]>
-    const props = registrations.find(([entry]) => entry.id === 'opencode-go-sidebar-quota')![0].inject()
+    const props = registrations.find(([entry]) => entry.id === 'opencode-go-account')![0].inject()
     const query = { accountRef: 'ACCOUNT_A', range: '30d' as const }
     await expect(props.readAnalytics!(query)).rejects.toThrow()
     expect(harness.analyticsRead).not.toHaveBeenCalled()
@@ -2343,35 +2138,7 @@ describe('client registration and remote lifecycle', () => {
     await harness.dispose()
   })
 
-  it('withdraws the sidebar quota overlay when the native island marker arrives', async () => {
-    const harness = clientHarness()
-    harness.settings.publish({ value: { showSidebarQuota: true, apiKeyEnv: 'ACCOUNT_A', accounts: [
-      { id: 'a', name: 'Primary', apiKeyEnv: 'ACCOUNT_A' },
-    ] } })
-    Object.assign(harness.ctx.remote, { opencodeGoUsage: {
-      read: vi.fn(async () => ({ ok: true, value: { rolling: { status: 'ok', percent: 1, resetsAt: '2026-12-01T00:00:00Z' },
-        weekly: { status: 'ok', percent: 2, resetsAt: '2026-12-01T00:00:00Z' },
-        monthly: { status: 'ok', percent: 3, resetsAt: '2026-12-01T00:00:00Z' } } })),
-      readAccount: vi.fn(async () => ({ ok: true, value: { rolling: { status: 'ok', percent: 1, resetsAt: '2026-12-01T00:00:00Z' },
-        weekly: { status: 'ok', percent: 2, resetsAt: '2026-12-01T00:00:00Z' },
-        monthly: { status: 'ok', percent: 3, resetsAt: '2026-12-01T00:00:00Z' } } })),
-    } })
-    apply(harness.ctx as never)
-    const registrations = harness.slotsRegister.mock.calls as unknown as Array<[
-      { id: string; inject: () => Omit<SidebarQuotaProps, 'wide'> }, unknown,
-    ]>
-    const props = registrations.find(([entry]) => entry.id === 'opencode-go-sidebar-quota')![0].inject()
-    expect(props.placement!.getSnapshot().overlayReady).toBe(true)
-    ;(globalThis as Record<string, unknown>).__dshGoIsland = {}
-    try {
-      await vi.waitFor(() => { expect(props.placement!.getSnapshot().overlayReady).toBe(false) }, { timeout: 1000 })
-    } finally {
-      delete (globalThis as Record<string, unknown>).__dshGoIsland
-    }
-    await harness.dispose()
-  })
-
-  it('uses the account RPC from its injected scope and shares selection with the root quota', async () => {
+  it('uses the account RPC from its injected scope without requesting quota', async () => {
     const harness = clientHarness({ guardAccountNamespace: true })
     const accounts = [
       { id: 'a', name: 'Primary', apiKeyEnv: 'ACCOUNT_A' },
@@ -2397,29 +2164,17 @@ describe('client registration and remote lifecycle', () => {
       id: string
       inject: (id?: string) => unknown
     }, React.ComponentType<BoundUsageProps>]>
-    const [quotaRegistration] = registrations.find(([entry]) => entry.id === 'opencode-go-sidebar-quota')!
-    const [composer, Composer] = registrations.find(([entry]) => entry.id === 'opencode-go-usage')!
-    const app = (id: string) => <>
-      <SidebarQuota {...quotaRegistration.inject() as SidebarQuotaProps} wide />
-      <Composer {...composer.inject(id) as BoundUsageProps} />
-    </>
+    const [composer, Composer] = registrations.find(([entry]) => entry.id === 'opencode-go-account')!
+    const app = (id: string) => <Composer {...composer.inject(id) as BoundUsageProps} />
     const view = render(app('first'))
-    const chooser = (name: string) => screen.getByRole('button', { name: `${en.sidebarChooseAccount}: ${name}` })
     await act(async () => {})
-    chooser('Primary')
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.usageTitle) }))
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.accountSwitchAction) }))
-    await act(async () => { fireEvent.click(screen.getByRole('option', { name: /Backup/ })) })
+    await act(async () => { fireEvent.change(screen.getByRole('combobox'), {target:{value:'ACCOUNT_B'}}) })
     expect(selectSession).toHaveBeenCalledExactlyOnceWith('first', 'ACCOUNT_B')
-    chooser('Backup')
-    fireEvent.click(chooser('Backup'))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Travel' })) })
-    chooser('Travel')
-    expect(screen.getByRole('button', { name: new RegExp(en.usageTitle) }).textContent).toContain('Backup')
+    expect(read).not.toHaveBeenCalled()
     await act(async () => { view.rerender(app('new-chat')) })
-    chooser('Primary')
+    expect(screen.getByRole('combobox')).toHaveProperty('value','ACCOUNT_A')
     await act(async () => { view.rerender(app('first')) })
-    chooser('Backup')
+    expect(screen.getByRole('combobox')).toHaveProperty('value','ACCOUNT_B')
     expect(harness.ctx.remote.opencodeGoAccounts.execute).not.toHaveBeenCalled()
     expect(harness.settings.form.getSnapshot().value?.accounts).toEqual(accounts)
     view.unmount()

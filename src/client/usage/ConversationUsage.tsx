@@ -1,10 +1,11 @@
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { accountModeOf, visibleAccounts, enabledAccounts, type GoSessionAccount, type OpencodeGoSettings } from '../../shared/contracts.ts'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { PROVIDER_ID, previewRefOf, accountModeOf, visibleAccounts, enabledAccounts, type GoSessionAccount, type OpencodeGoSettings } from '../../shared/contracts.ts'
 import type { createSessionRemote } from '../remotes.ts'
 import { useSettingsSnapshot } from './usage-shared.tsx'
-import { UsagePill, type UsagePillProps } from './UsagePill.tsx'
+import { AccountSelect } from '../AccountSelect.tsx'
+import type { UsagePillProps } from './UsagePill.tsx'
 
 interface Conversation {
   id: string
@@ -21,7 +22,8 @@ export function createConversationUsage(sessions: ReturnType<typeof createSessio
     const [snapshot, setSnapshot] = useState<Conversation>()
     const config = useSettingsSnapshot(settings)
     const follow = config.status === 'ready' && config.value?.enabled !== false
-      && (config.value?.usageDisplay !== 'off' || config.value.showSidebarQuota === true || config.value.showComposerUsage !== false)
+    const directory = useSyncExternalStore(props.directory.subscribe, props.directory.getSnapshot, props.directory.getSnapshot)
+    const [failed, setFailed] = useState(false)
     useLayoutEffect(() => {
       const token = {}
       const update = (account?: GoSessionAccount) => {
@@ -55,9 +57,15 @@ export function createConversationUsage(sessions: ReturnType<typeof createSessio
       } catch { return false }
     }
     const account = snapshot?.id === sessionId ? snapshot.account : undefined
-    return <UsagePill {...props} sessionId={sessionId} sessionAccount={account}
-      selectAccount={!single || writable ? select : undefined}
-      enableSmartRouting={single && writable ? () => sessions.changeGlobal({ kind: 'set-account-mode', mode: 'smart' }) : undefined} />
+    const accounts = single ? visibleAccounts(config.value ?? {}) : enabledAccounts(config.value ?? {})
+    if (!follow || directory.current?.provider !== PROVIDER_ID || accounts.length < 2) return null
+    const value = !single && account ? account.ref : previewRefOf(config.value ?? {})
+    return <>
+      <AccountSelect accounts={accounts} value={value} size="sm" label={props.t('analyticsAccountShort')}
+        ariaLabel={props.t('accountSwitchAction')} defaultName={props.t('accountDefault')} disabledLabel={props.t('poolOff')}
+        disabled={single && !writable} onChange={ref => { setFailed(false); void select(ref).then(ok => setFailed(!ok)) }} />
+      {failed ? <span role="alert">{props.t('accountSwitchFailed')}</span> : null}
+    </>
   }
   return { activeConversation, ConversationUsage }
 }

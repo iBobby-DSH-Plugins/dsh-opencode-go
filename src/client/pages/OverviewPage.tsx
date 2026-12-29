@@ -1,11 +1,11 @@
 import css from './OverviewPage.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { isModelEnabled, USAGE_WINDOWS, type AnalyticsReport } from '../../shared/contracts.ts'
-import { quotaLevel, resetCountdown, useUsageRevision, useUsageSnapshot } from '../usage/usage-shared.tsx'
+import { isModelEnabled, type AnalyticsReport } from '../../shared/contracts.ts'
+import { useUsageRevision } from '../usage/usage-shared.tsx'
 import { useAnalyticsReady } from '../usage/analytics-data.ts'
 import { cacheHitRateOf, historyMoney, historyNumber } from '../../shared/formatters.ts'
-import { dayText, formatDateTime } from '../format.ts'
+import { dayText } from '../format.ts'
 import { poolSummary } from '../settings/pool-summary.ts'
 import { useLoadModels } from '../settings/Section.tsx'
 import { AccountSelect } from '../AccountSelect.tsx'
@@ -35,7 +35,6 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   const pool = poolSummary(state.accounts, t)
   const analyticsReady = useAnalyticsReady(actions.readers?.analyticsReady) && readAnalytics !== undefined
   const revision = useUsageRevision(usageStore)
-  const quota = useUsageSnapshot(usageStore, accountRef)
   const reportKey = JSON.stringify([accountRef, revision])
   const [history, setHistory] = useState<{ key: string; report: AnalyticsReport } | null>(null)
   const report = analyticsReady && history?.key === reportKey ? history.report : null
@@ -79,13 +78,6 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   }, [accounts.length, actions.refreshPool])
   const active = accounts.find(entry => entry.apiKeyEnv === accountRef)
   const currentName = active === undefined ? '' : (active.name || t('accountDefault'))
-  const reading = usageStore ? quota?.reading : active
-  const usage = active?.enabled === false ? undefined : reading?.usage
-  const usageUpdatedAt = reading?.updatedAt ?? 0
-  const refreshQuota = () => actions.loadAccounts()
-  const usageNote = active?.enabled === false ? t('poolOff')
-    : !usageStore || quota?.failure || active?.failed || state.accounts.failure === 'read' ? t('usageUnavailable')
-      : t('usageLoading')
   const today = report?.totals
   const cacheRate = today === undefined ? 0 : cacheHitRateOf(today)
   const showReportNote = report === null && active !== undefined && canRead && state.enabled
@@ -161,25 +153,6 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
               </span>
             </div>
           </div>
-          {usage === undefined ? <p className={css.note}>{usageNote}</p> : <div className={css.quotas}>
-            {USAGE_WINDOWS.map(window => {
-              const item = usage[window]
-              const level = quotaLevel(item)
-              const percent = Math.min(100, item.percent)
-              return <div key={window}>
-                <div className={css.quotaMeta}>
-                  <span className={css.quotaName}>{t(`usage_${window}`)}</span>
-                  <span className={css.quotaReset}>{resetCountdown(item.resetsAt, t)}</span>
-                  <span className={css.quotaPct}>{item.percent}%</span>
-                </div>
-                <div className={css.bar} data-level={level} role="progressbar"
-                  aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-                  aria-label={t(`usage_${window}`) + ' ' + item.percent + '%'}>
-                  <span className={css.barFill} style={{ width: percent + '%' }} />
-                </div>
-              </div>
-            })}
-          </div>}
         </>}
         {active === undefined ? null : <>
           <div className={css.divider} />
@@ -188,11 +161,6 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
             {accounts.length > 1 || !pool.enabled ? <span className={css.switchHint}>{pool.status}</span> : null}
           </div>
           <div className={css.cardActions}>
-            {usageUpdatedAt === 0 ? null : <span className={css.stamp}>
-              {t('usageLastUpdated')} {formatDateTime(usageUpdatedAt, locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-            </span>}
-            <Button variant="outline" size="sm" disabled={state.accounts.refreshing}
-              onClick={refreshQuota}>{t(state.accounts.refreshing ? 'usageRefreshing' : 'usageRefresh')}</Button>
             <Button variant="outline" size="sm" onClick={() => { go('usage') }}>{t('overviewOpenUsage')}</Button>
           </div>
         </>}
@@ -226,10 +194,6 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
           <div className={css.statRow}>
             <span className={css.statLabel}>{t('overviewWorkspaceTheme')}</span>
             <span className={css.statValue}>{t(`appearanceTheme_${state.appliedAppearanceTheme}`)}</span>
-          </div>
-          <div className={css.statRow}>
-            <span className={css.statLabel}>{t('usageDisplayLabel')}</span>
-            <span className={css.statValue}>{t(`usageDisplay_${state.usageDisplay.text as 'auto' | 'always' | 'off'}`)}</span>
           </div>
           <div className={css.cardActions}>
             <Button variant="outline" size="sm" onClick={() => { go('models') }}>{t('overviewOpenModels')}</Button>

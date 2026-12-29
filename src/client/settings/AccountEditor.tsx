@@ -2,10 +2,7 @@ import shared from './Section.module.css'
 import css from './Accounts.module.css'
 import { useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { USAGE_WINDOWS } from '../../shared/contracts.ts'
-import { formatDateTime } from '../format.ts'
 import type { Translate } from '../i18n/index.ts'
-import { quotaLevel } from '../usage/usage-shared.tsx'
 import type { GoAccountsActions, GoAccountsState, GoAccountView } from './controller.ts'
 
 export type Editor = { kind: 'add'; ref?: undefined; name?: undefined }
@@ -15,11 +12,6 @@ interface EditProps {
   state: GoAccountsState
   t: Translate
   disabled: boolean
-}
-
-function compactDateTime(value: string, locale: string | undefined, t: Translate): string {
-  if (!Number.isFinite(Date.parse(value))) return t('usageResetUnknown')
-  return formatDateTime(value, locale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 export function AccountEditor({ editor, cancel, actions, t, state, disabled }: EditProps & {
@@ -89,7 +81,7 @@ export function AccountEditor({ editor, cancel, actions, t, state, disabled }: E
   </form>
 }
 
-export function AccountDetails({ account, label, panelId, start, t, state, disabled, locale }: EditProps & {
+export function AccountDetails({ account, label, panelId, start, t, state, disabled }: EditProps & {
   account: GoAccountView
   label: string
   panelId: string
@@ -115,19 +107,5 @@ export function AccountDetails({ account, label, panelId, start, t, state, disab
           onClick={event => { start({ kind: 'remove', id: account.id, ref: account.apiKeyEnv, name: label }, event.currentTarget) }}>{t('accountRemove')}</Button>
       </div>
     </div>
-    {account.enabled === false ? null : account.usage ? <div className={css.accountUsage} data-account-quotas="">
-      {USAGE_WINDOWS.map(window => <div key={window} className={css.accountBentoTile}>
-        <div className={css.accountBentoTop}>
-          <span className={css.accountBentoLabel}>{t(`usage_${window}`)}</span>
-          <strong className={css.accountBentoPct}>{account.usage![window].percent}%</strong>
-        </div>
-        <progress data-level={quotaLevel(account.usage![window])} max={100}
-          value={Math.min(100, account.usage![window].percent)}
-          aria-label={`${label} ${t(`usage_${window}`)}`} />
-        <span className={css.accountBentoReset} title={`${t('usageResets')} ${formatDateTime(account.usage![window].resetsAt, locale)}`}>
-          {t('usageResets')} {compactDateTime(account.usage![window].resetsAt, locale, t)}
-        </span>
-      </div>)}
-    </div> : <p className={shared.hint}>{t(account.loading ? 'usageLoading' : 'usageUnavailable')}</p>}
   </div>
 }

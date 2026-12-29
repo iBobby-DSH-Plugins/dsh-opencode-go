@@ -36,9 +36,7 @@ import {
   panelCache,
   panelScopes,
   quotaProgress,
-  scopeKey,
   sessionSubscriptions,
-  stripPayload,
   updatedText,
   watchPanelInputs,
   type Caps,
@@ -50,7 +48,6 @@ import {
   type Locale,
   type Scope,
   type QuotaFailure,
-  type StripData,
 } from './shared.ts'
 
 const QUOTA_TTL_MS = 30_000
@@ -97,7 +94,6 @@ interface ConsoleState extends ModelState {
 const freshState = (): ConsoleState => ({ modelQuery: '', modelPage: 0, modelFilter: 'all' })
 
 interface Listener { consoleOpen: boolean; scope: Scope; emit: (data: ConsoleData) => void; locale: Locale }
-interface StripListener { scope: Scope; emit: (data: StripData) => void; locale: Locale }
 
 export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
   ctx.inject(['dshGo', 'opencodeGoUsage', 'opencodeGoModels'], ready => {
@@ -105,7 +101,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
     const usage = ready.get('opencodeGoUsage') as GoUsageService
     const models = ready.get('opencodeGoModels') as GoModelsService
     const now = options.now ?? (() => Date.now())
-    const stripListeners = new Set<StripListener>()
     const { listeners, stateFor, subscribe, notify: notifyPanels } = panelScopes<ConsoleState, Listener>(
       ready, freshState, ({ consoleOpen, emit, scope, locale }) => emit(build(scope, locale, consoleOpen)),
     )
@@ -124,11 +119,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
       }
     }
 
-    const stripFor = (scope: Scope, locale: Locale) => {
-      const ref = activeRef(scope)
-      return stripPayload(config(), ref, quotas.get(ref), locale)
-    }
-
     const previewRef = (scope: Scope): string => {
       const id = stateFor(scope).previewId
       if (id !== undefined) {
@@ -140,11 +130,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
 
     const notify = (only?: Scope): void => {
       notifyPanels(only)
-      const key = only && scopeKey(only)
-      for (const listener of stripListeners) {
-        if (key !== undefined && scopeKey(listener.scope) !== key) continue
-        try { listener.emit(stripFor(listener.scope, listener.locale)) } catch {}
-      }
     }
 
     const quotas = panelCache<GoUsage, QuotaFailure>(ready, {
@@ -192,7 +177,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
           for (const ref of eligible) refs.add(ref)
         }
       }
-      if (config().showComposerQuota) for (const listener of stripListeners) refs.add(activeRef(listener.scope))
       return refs
     }
     const refreshInterested = (): void => {
@@ -207,7 +191,7 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
         clearInterval(loadTimer)
         loadTimer = undefined
       }
-      const subscribed = [...listeners].some(listener => listener.consoleOpen) || config().showComposerQuota && stripListeners.size > 0
+      const subscribed = [...listeners].some(listener => listener.consoleOpen)
       if (!subscribed) {
         if (quotaTimer !== undefined) { clearInterval(quotaTimer); quotaTimer = undefined }
         return
@@ -221,7 +205,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
     }
     ready.effect(() => () => {
       if (loadTimer) clearInterval(loadTimer)
-      stripListeners.clear()
       if (quotaTimer) clearInterval(quotaTimer)
     })
 
@@ -431,17 +414,17 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
       try {
         await settings.mutate(row.ns, ops, row.revision)
         notify()
-        return { toast: bulk ? t.allUpdated : t.toggled }
+        return undefined
       } catch {
         notify()
         return { toast: t.toggleFailed }
       }
     }
 
-    const publishSettingsNotice = (scope: Scope, text: string, color: 'red' | 'green', publish = true) => {
+    const publishSettingsNotice = (scope: Scope, text: string, color: 'red' | 'gray') => {
       const patch = settingsNotice(text, color)
       stateFor(scope).settingsNotice = patch
-      if (publish) notify()
+      notify()
       return { patch }
     }
 
@@ -462,10 +445,10 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
       }
       try {
         await settings.mutate(row.ns, ops, row.revision)
-        const { patch } = publishSettingsNotice(scope, t.settingsSaved, 'green')
+        const { patch } = publishSettingsNotice(scope, '', 'gray')
         syncQuotaTimer()
         refreshInterested()
-        return { patch: { ...patch, ...successPatch }, toast: t.settingsSaved }
+        return { patch: { ...patch, ...successPatch } }
       } catch {
         const { patch } = publishSettingsNotice(scope, t.settingsSaveFailed, 'red')
         return { patch: { ...patch, ...rollback() }, toast: t.settingsSaveFailed }
@@ -583,7 +566,7 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
         try {
           await settings.mutate(row.ns, ops, row.revision)
           notify()
-          return { toast: t.settingsSaved }
+          return undefined
         } catch {
           notify()
           return failed()
@@ -755,7 +738,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
       notify(scope)
       if (visibleAccounts(config()).length === 0) return
       const visible = [...listeners].some(listener => listener.consoleOpen && listener.scope.sessionId === scope.sessionId)
-        || config().showComposerQuota && [...stripListeners].some(listener => listener.scope.sessionId === scope.sessionId)
       if (visible) void readQuota(activeRef(scope))
     })
 
@@ -787,18 +769,6 @@ export function installDshGoConsole(ctx: Context, options: PanelOptions): void {
       view: accountsView,
       data: data(false),
       actions,
-    })
-
-    bridge.strip('go-quota', (scope, emit, caps) => {
-      const normalized: Scope = isScope(scope) ? scope : {}
-      const locale = language(caps?.locale)
-      const listener: StripListener = { scope: normalized, emit, locale }
-      const release = watchSession(normalized)
-      stripListeners.add(listener)
-      try { emit(stripFor(normalized, locale)) } catch {}
-      syncQuotaTimer()
-      if (config().showComposerQuota && visibleAccounts(config()).length > 0) void readQuota(activeRef(normalized))
-      return () => { release(); stripListeners.delete(listener); syncQuotaTimer() }
     })
 
     // A credentials probe may finish after an accounts-only panel has opened.

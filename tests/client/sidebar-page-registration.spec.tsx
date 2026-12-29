@@ -5,7 +5,7 @@ import { apply, inject as clientInject, PAGE_PANEL_ID, PAGE_SIDEBAR_ORDER } from
 import { pageTabStore, setPageTab } from '../../src/client/pages/nav.ts'
 import { GoPage } from '../../src/client/pages/Page.tsx'
 import { GoRowIcon } from '../../src/client/GoMark.tsx'
-import { OpencodeGoSection, type OpencodeGoSectionProps } from '../../src/client/settings/Section.tsx'
+import { OpenCodeGoLink, OpencodeGoSection, type OpencodeGoSectionProps } from '../../src/client/settings/Section.tsx'
 import { testHostTheme, createAnalyticsReport, createConfigForm, defaultClientSettings } from '../support/client.ts'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client'
@@ -65,7 +65,7 @@ function harness(options: { installSidebar?: boolean; sidebarEntry?: boolean; us
     return record.dispose
   })
   const slotsInject = vi.fn((slot: string, install: () => unknown) => {
-    if (slot === 'settings.section.icon' || slot === 'conversation.input.model.label') return () => {}
+    if (slot === 'conversation.input.model.label') return () => {}
     if (slot === 'sidebar.panellist' && !installSidebar) return () => {}
     const stop = install()
     // The current slot registry attaches each injection to the caller's fiber.
@@ -134,17 +134,48 @@ function harness(options: { installSidebar?: boolean; sidebarEntry?: boolean; us
 
 function pillProps(host: Harness): UsagePillProps {
   const pill = host.registration('conversation.input.right')
-  expect(pill?.options.id).toBe('opencode-go-usage')
+  expect(pill?.options.id).toBe('opencode-go-account')
   return (pill!.options.inject as (session: string) => UsagePillProps)('session-a')
 }
 
 function sectionFace(host: Harness): { openPage?: (tab?: 'overview' | 'models' | 'usage') => void } {
-  const section = host.registration('settings.section')
-  expect(section?.options.id).toBe('opencode-go')
+  const section = host.registration('plugins.bundle.config')
+  expect(section?.options.key).toBe('dsh-opencode-go')
   return (section!.options.inject as () => { openPage?: (tab?: 'overview' | 'models' | 'usage') => void })()
 }
 
 describe('console page slot contract', () => {
+  it('opens the Go bundle through a navigation-only Models footer', async () => {
+    const host = harness()
+    const openBundle = vi.fn()
+    host.ctx.pluginNavigation = { openBundle }
+    Object.assign(host.ctx.remote as object, { opencodeGoSessionUsage: { read: vi.fn() } })
+    apply(host.ctx as never)
+    const link = host.registration('settings.models.footer')!
+    expect(link.component).toBe(OpenCodeGoLink)
+    const props = (link.options.inject as () => Parameters<typeof OpenCodeGoLink>[0])()
+    render(<OpenCodeGoLink {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /OpenCode Go/ }))
+    expect(openBundle).toHaveBeenCalledExactlyOnceWith('dsh-opencode-go')
+    await host.dispose()
+    expect(link.disposed).toBe(true)
+  })
+
+  it('opens the installed package from usage controls only while navigation is available', async () => {
+    const host = harness()
+    const openBundle = vi.fn()
+    host.ctx.pluginNavigation = { openBundle }
+    Object.assign(host.ctx.remote as object, { opencodeGoSessionUsage: { read: vi.fn() } })
+    apply(host.ctx as never)
+    const props = (host.registration('conversation.composer.dock')!.options.inject as () => { openSettings: () => boolean })()
+    expect(props.openSettings()).toBe(true)
+    expect(openBundle).toHaveBeenCalledExactlyOnceWith('dsh-opencode-go')
+    openBundle.mockImplementationOnce(() => { throw new Error('unavailable') })
+    expect(props.openSettings()).toBe(false)
+    await host.dispose()
+    expect(props.openSettings()).toBe(false)
+  })
+
   it('registers the composer when its session usage namespace arrives late', async () => {
     const host = harness()
     try {
@@ -190,7 +221,7 @@ describe('console page slot contract', () => {
       const injected = (main!.options.inject as () => Record<string, unknown>)()
       expect(typeof (injected.readers as { readAnalytics?: unknown }).readAnalytics).toBe('function')
       expect(typeof injected.openPage).toBe('function')
-      expect(host.liveRegistrationNames()).toEqual(expect.arrayContaining(['main', 'sidebar.panellist', 'settings.section']))
+      expect(host.liveRegistrationNames()).toEqual(expect.arrayContaining(['main', 'sidebar.panellist', 'plugins.bundle.config']))
     } finally { await host.dispose() }
   })
 
@@ -201,7 +232,7 @@ describe('console page slot contract', () => {
       const live = host.liveRegistrationNames()
       expect(live).not.toContain('main')
       expect(live).not.toContain('sidebar.panellist')
-      expect(live).toContain('settings.section')
+      expect(live).toContain('plugins.bundle.config')
       expect(pillProps(host).openUsagePage!()).toBe(false)
       expect(host.selectPanel).not.toHaveBeenCalled()
       expect(pageTabStore.getSnapshot()).toBe('overview')
@@ -237,7 +268,7 @@ describe('console page slot contract', () => {
       expect(host.selectPanel).toHaveBeenCalledWith(null)
       expect(host.liveRegistrationNames()).not.toContain('main')
       expect(host.liveRegistrationNames()).not.toContain('sidebar.panellist')
-      expect(host.liveRegistrationNames()).toContain('settings.section')
+      expect(host.liveRegistrationNames()).toContain('plugins.bundle.config')
       expect(host.events).toEqual(['select:null', 'dispose:sidebar.panellist', 'dispose:main'])
     } finally { await host.dispose() }
   })
@@ -296,7 +327,7 @@ describe('console page slot contract', () => {
       const live = host.liveRegistrationNames()
       expect(live).not.toContain('main')
       expect(live).not.toContain('sidebar.panellist')
-      expect(live).toContain('settings.section')
+      expect(live).toContain('plugins.bundle.config')
       expect(sectionFace(host).openPage).toBeUndefined()
       expect(pillProps(host).openUsagePage!()).toBe(false)
       expect(host.selectPanel).not.toHaveBeenCalled()
@@ -328,25 +359,24 @@ describe('console page slot contract', () => {
     host.events.splice(0)
     await host.dispose()
     expect(host.selectPanel).toHaveBeenCalledWith(null)
-    expect(host.events).toContain('dispose:settings.models.footer')
+    expect(host.events).toContain('dispose:plugins.bundle.config')
     expect(host.events.filter(event => /^(select:|dispose:sidebar\.panellist|dispose:main)/.test(event)))
       .toEqual(['select:null', 'dispose:sidebar.panellist', 'dispose:main'])
   })
 
-  it('withdraws the models card together with the settings section when the island arrives late', async () => {
+  it('withdraws the plugin configuration when the island arrives late', async () => {
     vi.useFakeTimers()
     delete (globalThis as Record<string, unknown>).__dshGoIsland
     const host = harness()
     try {
       apply(host.ctx as never)
       expect(host.liveRegistrationNames()).toEqual(expect.arrayContaining([
-        'settings.section',
-        'settings.models.footer',
+        'plugins.bundle.config',
       ]))
       ;(globalThis as Record<string, unknown>).__dshGoIsland = {}
       await vi.advanceTimersByTimeAsync(100)
-      expect(host.registration('settings.section')?.disposed).toBe(true)
-      expect(host.registration('settings.models.footer')?.disposed).toBe(true)
+      expect(host.registration('plugins.bundle.config')?.disposed).toBe(true)
+      expect(host.registration('settings.models.footer')).toBeUndefined()
       expect(host.liveRegistrationNames()).toEqual([])
       host.setSidebarEntry(false)
       host.setSidebarEntry(true)
@@ -362,7 +392,7 @@ describe('console page slot contract', () => {
     const host = harness({ sidebarEntry: false })
     try {
       apply(host.ctx as never)
-      const section = host.registration('settings.section')!
+      const section = host.registration('plugins.bundle.config')!
       // Mirror @deepseek-ai/dsh-client-ui-renderer rootInjectCache: inject() runs once and is cached forever.
       const cachedInjected = (section.options.inject as () => OpencodeGoSectionProps & { hooks: { opencodeGo: unknown } })()
       const opencodeGo = cachedInjected.hooks.opencodeGo as { getSnapshot: () => unknown; subscribe: (fn: () => void) => () => void }

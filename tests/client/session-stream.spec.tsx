@@ -21,7 +21,7 @@ function composer(mounted = Promise.resolve()) {
   const sessions = createSessionRemote({ remote } as never, mounted)
   const { activeConversation, ConversationUsage } = createConversationUsage(sessions, settings.form)
   const directory = createSnapshotStore<ModelDirectoryState>({
-    current: null, routable: false, groups: [], failures: [], status: 'ready', error: null,
+    current: {provider: 'dsh-opencode-go', model: 'a'}, routable: true, groups: [], failures: [], status: 'ready', error: null,
   })
   const readUsage = vi.fn()
   const props = { settings: settings.form, directory, usageStore: testUsageStore(readUsage), t: String }
@@ -44,7 +44,7 @@ it('follows snapshots with only the sidebar enabled, including notice removal, w
   expect(host.accounts.followSession).toHaveBeenCalledOnce()
   expect(readUsage).not.toHaveBeenCalled()
   await act(async () => settings.publish({ value: { ...settings.form.getSnapshot().value!, showSidebarQuota: false } }))
-  expect(host.open.size).toBe(0)
+  expect(host.open.size).toBe(1)
   await act(async () => settings.publish({ value: { ...settings.form.getSnapshot().value!, showComposerUsage: true } }))
   expect(current()?.account).toEqual({ ref: 'ACCOUNT_B' })
   view.unmount()
@@ -129,7 +129,7 @@ it('does not let a late selection acknowledgement overwrite a newer Host snapsho
   view.unmount()
 })
 
-it('offers global selection and smart routing when a single account runs out of quota', async () => {
+it('keeps global selection without displaying quota', async () => {
   const { host, app, settings, readUsage, execute } = composer()
   const limit = { status: 'rate-limited', percent: 100, resetsAt: new Date(Date.now() + 60_000).toISOString() }
   readUsage.mockResolvedValue({ rolling: limit, weekly: limit, monthly: limit })
@@ -138,15 +138,10 @@ it('offers global selection and smart routing when a single account runs out of 
   } })
   const view = render(app('chat-single'))
   await act(async () => {})
-  fireEvent.click(screen.getByRole('button', { name: /usageTitle/ }))
-  expect(screen.getByText('singleExhausted')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'accountSwitchTitle' }))
-  expect(screen.getByText('singleSwitchHint')).toBeTruthy()
-  await act(async () => { fireEvent.click(screen.getByRole('option', { name: /One/ })) })
+  expect(readUsage).not.toHaveBeenCalled()
+  await act(async () => { fireEvent.change(screen.getByRole('combobox'), {target:{value:'ACCOUNT_A'}}) })
   expect(execute).toHaveBeenCalledWith({ kind: 'select-single-account', ref: 'ACCOUNT_A' })
   expect(host.accounts.selectSession).not.toHaveBeenCalled()
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'enableSmartRouting' })) })
-  expect(execute).toHaveBeenLastCalledWith({ kind: 'set-account-mode', mode: 'smart' })
   view.unmount()
 })
 
@@ -166,9 +161,7 @@ it('allows ConversationUsage session account selection when settings are read-on
   })
   const view = render(app('chat-ro'))
   await act(async () => {})
-  fireEvent.click(screen.getByRole('button', { name: /usageTitle/ }))
-  fireEvent.click(screen.getByRole('button', { name: /accountSwitchAction/ }))
-  await act(async () => { fireEvent.click(screen.getByRole('option', { name: /Two/ })) })
+  await act(async () => { fireEvent.change(screen.getByRole('combobox'), {target:{value:'ACCOUNT_B'}}) })
   expect(host.accounts.selectSession).toHaveBeenCalledExactlyOnceWith('chat-ro', 'ACCOUNT_B')
   view.unmount()
 })

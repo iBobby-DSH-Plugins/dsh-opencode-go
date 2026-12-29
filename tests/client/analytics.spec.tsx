@@ -47,18 +47,12 @@ describe('official history dashboard', () => {
     expect(document.body.textContent).not.toMatch(/Scanning|unsettled|unpriced|session coverage/i)
   })
 
-  it('shows local and UTC date and time in each quota reset tooltip', async () => {
-    const resetsAt = '2026-11-07T13:45:30Z'
-    const timed: GoUsage = { ...quota, rolling: { ...quota.rolling, resetsAt } }
-    render(<AnalyticsDialog {...props({ readQuota: async () => timed })} />)
-    const utcStr = `${new Date(resetsAt).toLocaleString('en', { timeZone: 'UTC' })} UTC`
-    const localStr = new Date(resetsAt).toLocaleString('en')
-    await waitFor(() => {
-      const node = document.querySelector(`.${css.quotaWindow}`)
-      expect(node?.getAttribute('title')).toContain(utcStr)
-      expect(node?.getAttribute('title')).toContain(localStr)
-    })
-    expect(utcStr).toMatch(/1:45:30/)
+  it('does not load live quota when opening history', async () => {
+    const request = props()
+    render(<AnalyticsDialog {...request} />)
+    await screen.findAllByText('deepseek-v4.1-flash')
+    expect(request.readQuota).not.toHaveBeenCalled()
+    expect(screen.queryByText(en.analyticsQuota)).toBeNull()
   })
 
   it('uses Native by default and applies Classic to the same dashboard when selected', async () => {
@@ -78,12 +72,12 @@ describe('official history dashboard', () => {
     await screen.findAllByText('deepseek-v4.1-flash')
     expect(screen.getByText(zh.analyticsSubtitle)).toBeTruthy()
     expect(screen.getByText(zh.analyticsDetails)).toBeTruthy()
-    expect(screen.getByText(zh.analyticsQuota)).toBeTruthy()
+    expect(screen.queryByText(zh.analyticsQuota)).toBeNull()
     expect(screen.queryByText(en.analyticsSubtitle)).toBeNull()
     expect(translate).toHaveBeenCalledWith('analyticsDetails')
   })
 
-  it('switches viewing account, clears old data immediately and reads that account’s quota', async () => {
+  it('switches viewing account, clears old data immediately without querying live quotas', async () => {
     let resolveNext: (report: AnalyticsReport) => void = () => {}
     const read = vi.fn().mockResolvedValueOnce(createAnalyticsReport({ accountRef: 'ACCOUNT_A' }))
       .mockReturnValueOnce(new Promise<AnalyticsReport>(resolve => { resolveNext = resolve }))
@@ -92,7 +86,7 @@ describe('official history dashboard', () => {
     fireEvent.change(screen.getByRole('combobox', { name: en.analyticsAccount }), { target: { value: 'ACCOUNT_B' } })
     expect(screen.queryByText('$1.23')).toBeNull()
     await waitFor(() => expect(read).toHaveBeenLastCalledWith({ accountRef: 'ACCOUNT_B', range: '30d', includeDays: true }, expect.any(AbortSignal)))
-    expect(p.readQuota).toHaveBeenLastCalledWith('ACCOUNT_B')
+    expect(p.readQuota).not.toHaveBeenCalled()
     await act(async () => { resolveNext(createAnalyticsReport({ accountRef: 'ACCOUNT_B' }, { byModel: [{ ...analyticsCounts, provider: 'opencode', model: 'research-model' }] })) })
     await screen.findAllByText('research-model')
     expect(within(screen.getByRole('table')).getAllByText('research-model')).toHaveLength(1)
@@ -162,15 +156,16 @@ describe('official history dashboard', () => {
 
   it('keeps history usable when quota fails and localizes the new surface', async () => {
     render(<AnalyticsDialog {...props({ readQuota: async () => { throw new Error('no quota') }, t: key => zh[key], getLocale: () => 'zh-CN' })} />)
-    expect(await screen.findByText(zh.analyticsQuotaFailed)).toBeTruthy()
+    await screen.findAllByText('deepseek-v4.1-flash')
+    expect(screen.queryByText(zh.analyticsQuotaFailed)).toBeNull()
     expect(screen.getByText(zh.analyticsSubtitle)).toBeTruthy()
     expect(within(screen.getByRole('table')).getAllByText('deepseek-v4.1-flash')).toHaveLength(1)
   })
 
-  it('still shows official allowance when the key lacks history permission', async () => {
+  it('shows only the permission error when history is unavailable', async () => {
     render(<AnalyticsDialog {...props({ readAnalytics: async () => { throw failure('permission-denied') } })} />)
     expect(await screen.findByText(en.analyticsPermission)).toBeTruthy()
-    expect(screen.getByRole('progressbar', { name: en.usage_monthly }).getAttribute('value')).toBe('82')
+    expect(screen.queryByRole('progressbar', { name: en.usage_monthly })).toBeNull()
   })
 
   it('lets Escape reach the Host and close the usage dialog', async () => {
@@ -250,7 +245,7 @@ describe('official history dashboard', () => {
     const p = props({ readAnalytics, readQuota })
     const view = render(<AnalyticsDialog {...p} />)
     await screen.findAllByText('deepseek-v4.1-flash')
-    expect(readQuota).toHaveBeenCalledExactlyOnceWith('ACCOUNT_A')
+    expect(readQuota).not.toHaveBeenCalled()
 
     const disabledFirst = [{ ...accounts[0]!, enabled: false }, { ...accounts[1]!, enabled: true }]
     view.rerender(<AnalyticsDialog {...p} accounts={disabledFirst} activeRef="ACCOUNT_B" />)
@@ -258,7 +253,7 @@ describe('official history dashboard', () => {
     const select = screen.getByRole<HTMLSelectElement>('combobox', { name: en.analyticsAccount })
     expect(select.value).toBe('ACCOUNT_B')
     expect(Array.from(select.options).map(o => o.text)).toEqual([`Primary (${en.poolOff})`, 'Research'])
-    expect(readQuota).toHaveBeenLastCalledWith('ACCOUNT_B')
+    expect(readQuota).not.toHaveBeenCalled()
 
     readQuota.mockClear()
     fireEvent.change(select, { target: { value: 'ACCOUNT_A' } })
@@ -327,7 +322,7 @@ describe('official history dashboard', () => {
     expect(within(trendGroup).getByRole('button', { name: en.analyticsSpendMode }).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('supports proportional share strip, expandable model breakdown drawer, full-column toggle, and idle quota label', async () => {
+  it('supports proportional share strip, expandable model breakdown drawer, full-column toggle, and no live quota', async () => {
     const idleQuota: GoUsage = {
       ...quota,
       rolling: { percent: 0, status: 'ok', resetsAt: '2026-11-07T00:00:00Z' },
@@ -341,9 +336,7 @@ describe('official history dashboard', () => {
     render(<AnalyticsDialog {...props({ readAnalytics: read, readQuota: async () => idleQuota })} />)
     await screen.findAllByText('alpha-model')
 
-    expect(screen.getByText(en.analyticsQuotaIdle)).toBeTruthy()
-    expect(document.querySelector(`.${css.quotaWindow}[data-tier="weekly"]`)).not.toBeNull()
-    expect(document.querySelector(`.${css.quotaWindow}[data-tier="monthly"]`)).not.toBeNull()
+    expect(document.querySelector(`.${css.quotaWindow}`)).toBeNull()
 
     const table = screen.getByRole('table')
     const distButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(`.${css.distSeg}`))

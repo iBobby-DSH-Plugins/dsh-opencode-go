@@ -8,9 +8,9 @@ import {
   historyNumber,
   percentOf,
 } from '../../shared/formatters.ts'
-import { USAGE_WINDOWS, type AnalyticsRange, type AnalyticsReport, type GoUsage } from '../../shared/contracts.ts'
-import { formatTranslated, quotaLevel, resetCountdown } from './usage-shared.tsx'
-import { dayText, formatDateTime } from '../format.ts'
+import { type AnalyticsRange, type AnalyticsReport } from '../../shared/contracts.ts'
+import { formatTranslated } from './usage-shared.tsx'
+import { dayText } from '../format.ts'
 import type { en, Translate } from '../i18n/index.ts'
 import { TOKEN_PARTS, TOKEN_PART_LABELS } from './analytics-data.ts'
 import css from './AnalyticsDialog.module.css'
@@ -29,19 +29,11 @@ function translateParam(t: Translate, key: keyof typeof en, params: Record<strin
 export function OverviewBand({
   report,
   range,
-  quota,
-  quotaFailed,
-  showQuotaSlot,
-  accountName,
   t,
   locale,
 }: {
   report: AnalyticsReport
   range: AnalyticsRange
-  quota: GoUsage | null
-  quotaFailed: boolean
-  showQuotaSlot: boolean
-  accountName: string
   t: Translate
   locale?: string
 }) {
@@ -71,7 +63,7 @@ export function OverviewBand({
   return (
     <section
       className={css.overviewBand}
-      data-solo={!showQuotaSlot ? 'true' : undefined}
+      data-solo="true"
       aria-label={t('analyticsSubtitle')}
     >
       <div className={css.overviewHistory}>
@@ -160,75 +152,6 @@ export function OverviewBand({
         </div>
       </div>
 
-      {showQuotaSlot ? (
-        <aside className={css.overviewQuota} aria-label={t('analyticsQuota')}>
-          <QuotaPanel quota={quota} quotaFailed={quotaFailed} accountName={accountName} t={t} locale={locale} />
-        </aside>
-      ) : null}
     </section>
-  )
-}
-
-export function QuotaPanel({
-  quota,
-  quotaFailed,
-  accountName,
-  t,
-  locale,
-}: {
-  quota: GoUsage | null
-  quotaFailed: boolean
-  accountName: string
-  t: Translate
-  locale?: string
-}) {
-  const dateTimeOpts: Intl.DateTimeFormatOptions = {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  }
-  const formatReset = (resetsAt: string): string => resetCountdown(
-    resetsAt,
-    (k, p) => (p ? translateParam(t, k, p) : t(k)),
-  )
-  return (
-    <>
-      <div className={css.quotaHead}>
-        <span className={css.quotaTitle}>{t('analyticsQuota')}</span>
-        <span className={css.quotaScope} title={accountName}>{accountName}</span>
-      </div>
-      {quota === null ? (
-        <p className={css.quotaUnavailable}>{quotaFailed ? t('analyticsQuotaFailed') : ''}</p>
-      ) : (
-        <div className={css.quotaRows}>
-          {USAGE_WINDOWS.map(winKey => {
-            const item = quota[winKey]
-            const date = new Date(item.resetsAt)
-            const localTime = formatDateTime(date, locale, dateTimeOpts)
-            const utcTime = formatDateTime(date, locale, { ...dateTimeOpts, timeZone: 'UTC' })
-            const tooltip = localTime === utcTime
-              ? `${t('usageResets')} ${utcTime} UTC`
-              : `${t('usageResets')} ${localTime} (${utcTime} UTC)`
-            const label = t(`usage_${winKey}`)
-            const resetLabel = item.percent === 0 && item.status === 'ok'
-              ? t('analyticsQuotaIdle')
-              : formatReset(item.resetsAt)
-            return (
-              <div key={winKey} className={css.quotaWindow} data-tier={winKey} data-level={quotaLevel(item)} title={tooltip}>
-                <div className={css.quotaMeta}>
-                  <span className={css.quotaName}>{label}</span>
-                  <span className={css.quotaReset}>{resetLabel}</span>
-                  <b>{item.percent}%</b>
-                </div>
-                <progress max={100} value={item.percent} aria-label={label} />
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </>
   )
 }

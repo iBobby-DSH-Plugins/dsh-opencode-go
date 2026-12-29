@@ -8,7 +8,7 @@ import type {
   OpencodeGoTheme,
 } from '../../shared/contracts.ts'
 import type { SharedUsageStore } from './usage-store.ts'
-import { useUsageRevision, useUsageSnapshot } from './usage-shared.tsx'
+import { useUsageRevision } from './usage-shared.tsx'
 import type { en, Translate } from '../i18n/index.ts'
 
 export type AnalyticsMetric = 'tokens' | 'requests' | 'costMicroCents'
@@ -82,8 +82,6 @@ export function useAnalyticsData(props: AnalyticsDashboardDataProps) {
     ? chosen
     : accounts.find(a => a.apiKeyEnv === preferredRef)
   const accountRef = account?.apiKeyEnv ?? ''
-  const accountName = account?.name || props.t('accountDefault')
-  const accountEnabled = account?.enabled !== false
   const setSelected = (nextRef: string): void => {
     const target = accounts.find(a => a.apiKeyEnv === nextRef)
     setSelection({ ref: nextRef, allowDisabled: target?.enabled === false })
@@ -93,7 +91,6 @@ export function useAnalyticsData(props: AnalyticsDashboardDataProps) {
   const [snapshot, setSnapshot] = useState<{ key: string; value: AnalyticsReport } | null>(null)
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null)
   const [loading, setLoading] = useState(false)
-  const quota = useUsageSnapshot(usageStore, accountRef)
   const identity = useUsageRevision(usageStore)
   const force = useRef(false)
   const reader = useRef(readAnalytics)
@@ -138,18 +135,12 @@ export function useAnalyticsData(props: AnalyticsDashboardDataProps) {
       })
     return () => controller.abort()
   }, [accountRef, range, revision, key, ready])
-  useEffect(() => {
-    if (accountRef && accountEnabled && ready) void usageStore?.readAccount(accountRef).catch(() => {})
-  }, [accountRef, accountEnabled, identity, usageStore, ready])
   const refresh = (): void => {
     force.current = true
     setRevision(value => value + 1)
-    if (accountRef && accountEnabled) void usageStore?.readAccount(accountRef, true).catch(() => {})
   }
   return {
     accountRef,
-    accountName,
-    accountEnabled,
     setSelected,
     range,
     setRange,
@@ -157,7 +148,6 @@ export function useAnalyticsData(props: AnalyticsDashboardDataProps) {
     key,
     report,
     error,
-    quota,
     loading,
     refresh,
   }

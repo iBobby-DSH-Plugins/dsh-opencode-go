@@ -111,7 +111,6 @@ export function ModelBudget({ model, contextWindow, disabled, busy, onSetContext
   const savedContextText = contextTokensToKInput(contextWindow)
   const [contextText, setContextText] = useState(savedContextText)
   const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState<string | undefined>()
   const [error, setError] = useState<string | undefined>()
 
   const mountedRef = useRef(true)
@@ -130,7 +129,6 @@ export function ModelBudget({ model, contextWindow, disabled, busy, onSetContext
       prevSavedContextRef.current = savedContextText
       setContextText(savedContextText)
       setSaving(false)
-      setNotice(undefined)
       setError(undefined)
       return
     }
@@ -175,7 +173,6 @@ export function ModelBudget({ model, contextWindow, disabled, busy, onSetContext
 
   const changeContext = (next: string): void => {
     setContextText(next)
-    setNotice(undefined)
     setError(undefined)
   }
 
@@ -185,14 +182,12 @@ export function ModelBudget({ model, contextWindow, disabled, busy, onSetContext
       : parsedContext.kind === 'valid' ? parsedContext.tokens : undefined
     if (nextValue === undefined) return
     setSaving(true)
-    setNotice(undefined)
     setError(undefined)
     try {
       const accepted = await onSetContextWindow(nextValue)
       if (!mountedRef.current) return
       if (accepted) {
         setContextText(nextValue === null ? '' : contextTokensToKInput(nextValue))
-        setNotice(nextValue === null ? t('modelBudgetResetDone') : t('modelBudgetSaved'))
       } else {
         setError(t('modelBudgetSaveFailed'))
       }
@@ -207,19 +202,16 @@ export function ModelBudget({ model, contextWindow, disabled, busy, onSetContext
     if (!canReset) return
     if (!hasOverride) {
       setContextText('')
-      setNotice(undefined)
       setError(undefined)
       return
     }
     setSaving(true)
-    setNotice(undefined)
     setError(undefined)
     try {
       const accepted = await onSetContextWindow(null)
       if (!mountedRef.current) return
       if (accepted) {
         setContextText('')
-        setNotice(t('modelBudgetResetDone'))
       } else {
         setError(t('modelBudgetSaveFailed'))
       }
@@ -300,7 +292,6 @@ export function ModelBudget({ model, contextWindow, disabled, busy, onSetContext
       <div className={css.budgetActions}>
         <button type="button" className={css.budgetReset} aria-label={t('modelBudgetResetAria')}
           disabled={!canReset} onClick={() => { void reset() }}>{t('modelBudgetReset')}</button>
-        {notice ? <span className={css.budgetSaved} role="status">{notice}</span> : null}
         <Button variant="outline" size="sm" type="submit" disabled={!canSave}>
           {saving ? t('saving') : t('modelBudgetSave')}
         </Button>

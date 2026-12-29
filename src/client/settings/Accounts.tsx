@@ -5,7 +5,6 @@ import {
   IconChevronDownOutlineRegular as ChevronDown,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '../i18n/index.ts'
-import { formatDateTime } from '../format.ts'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { GoAccountsActions, GoAccountsState } from './controller.ts'
 import {
@@ -14,12 +13,6 @@ import {
 import { AccountEditor, AccountDetails, type Editor } from './AccountEditor.tsx'
 import { PoolAccountHeader } from './PoolAccountHeader.tsx'
 import { poolSummary } from './pool-summary.ts'
-
-function stampText(at: number, locale?: string): string {
-  const date = new Date(at)
-  const time = formatDateTime(date, locale, { hour: '2-digit', minute: '2-digit' })
-  return date.toDateString() === new Date().toDateString() ? time : `${formatDateTime(date, locale, { year: 'numeric', month: 'numeric', day: 'numeric' })} ${time}`
-}
 
 export function AccountsCard({ state, actions, writable, t, locale, defaultOpen = false, surface = 'settings' }: {
   state: GoAccountsState
@@ -45,7 +38,6 @@ export function AccountsCard({ state, actions, writable, t, locale, defaultOpen 
       return next
     })
   }
-  const updatedAt = state.entries.reduce((latest, entry) => Math.max(latest, entry.updatedAt ?? 0), 0)
   useEffect(() => {
     actions.loadAccounts()
     const timer = setInterval(() => { if (document.visibilityState !== 'hidden') actions.loadAccounts() }, 60_000)
@@ -107,11 +99,6 @@ export function AccountsCard({ state, actions, writable, t, locale, defaultOpen 
         {headerContent}
       </div>}
       <span className={shared.trailing + ' ' + css.poolActions}>
-        {updatedAt > 0 ? <span className={css.cardStamp} title={formatDateTime(updatedAt, locale)}>
-          {t('usageLastUpdated')} {stampText(updatedAt, locale)}
-        </span> : null}
-        <Button variant="outline" size="sm" disabled={state.refreshing}
-          onClick={actions.loadAccounts}>{t(state.refreshing ? 'usageRefreshing' : 'accountsRefresh')}</Button>
         {open && !editor ? add : null}
       </span>
     </div>

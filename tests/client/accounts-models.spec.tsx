@@ -907,7 +907,7 @@ describe("account pool cards and quota rows", () => {
     expect(fixture.execute).not.toHaveBeenCalled()
     expect(document.querySelector('[data-account-handle]')).toBeNull()
     expect(document.querySelector('[data-account-policy]')).toBeNull()
-    expect(screen.getAllByRole('progressbar')).toHaveLength(6)
+    expect(screen.queryByRole('progressbar')).toBeNull()
     expect(screen.getByText(t('poolAvailability', { ready: 2, total: 2 }))).toBeTruthy()
     for (const { name, apiKeyEnv } of accounts) {
       const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: t('poolEnable', { name }) })
@@ -1058,42 +1058,19 @@ describe("account pool cards and quota rows", () => {
     expect(screen.getByRole('button', { name: en.accountAdd })).toBeTruthy()
     expect(screen.queryByText(en.keyConfigured)).toBeNull()
     expect(screen.getAllByRole('checkbox')).toHaveLength(2)
-    expect(screen.getAllByRole('progressbar')).toHaveLength(6)
+    expect(screen.queryByRole('progressbar')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: t('accountsDetails', { name: 'Primary' }) }))
     expect(screen.getByText(en.keyConfigured)).toBeTruthy()
-    expect(screen.getAllByText(new RegExp(en.usage_weekly))).toHaveLength(2)
+    expect(screen.queryByText(en.usage_weekly)).toBeNull()
     expect(screen.getByRole('button', { name: t('accountsDetailsHide', { name: 'Primary' }) })).toBeTruthy()
     fixture.controller.dispose()
   })
 
-  it('reports the reason a row could not read its quota, without any credential value', async () => {
-    const fixture = setup()
-    const message = 'OpenCode Go usage unavailable (HTTP 403). Check your API key and Go subscription permissions. '
-      + 'Upstream: This workspace does not have permission to read Go usage; check that the Go subscription is active for the workspace that owns this API key.'
-    fixture.read.mockRejectedValue(Object.assign(new Error(message), { code: 'opencode-go/usage-unavailable' }))
-    await fixture.controller.accounts.refresh()
-    expect(fixture.controller.accounts.state().entries[0]).toMatchObject({
-      failed: true, problem: message,
-    })
-    render(<AccountsCard state={fixture.controller.accounts.state()} actions={fixture.actions} writable t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.poolTitle) }))
-    expect(screen.getAllByText(message)).toHaveLength(2)
-    expect(JSON.stringify(fixture.controller.accounts.state())).not.toContain('secret-a')
-    fixture.controller.dispose()
-  })
-
-  it('carries one refresh stamp in the header and none under a row', async () => {
+  it('keeps configured accounts visible without fetching subscription windows', async () => {
     const fixture = setup()
     await fixture.controller.accounts.refresh()
-    render(<AccountsCard state={fixture.controller.accounts.state()} actions={fixture.actions} writable t={t} />)
-    expect(screen.getAllByText(new RegExp(`^${en.usageLastUpdated}`))).toHaveLength(1)
-    const trigger = screen.getByRole('button', { name: new RegExp(en.poolTitle) })
-    expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(trigger)
-    for (const name of ['Primary', 'Backup']) {
-      fireEvent.click(screen.getByRole('button', { name: t('accountsDetails', { name }) }))
-    }
-    expect(screen.getAllByText(new RegExp(`^${en.usageLastUpdated}`))).toHaveLength(1)
+    expect(fixture.read).not.toHaveBeenCalled()
+    expect(fixture.controller.accounts.state().entries[0]).toMatchObject({ configured: true })
     fixture.controller.dispose()
   })
 
@@ -1111,60 +1088,16 @@ describe("account pool cards and quota rows", () => {
     fixture.controller.dispose()
   })
 
-  it('draws the row quota as one continuous bar with a trailing reading', async () => {
-    const fixture = setup()
-    await fixture.controller.accounts.refresh()
-    render(<AccountsCard state={fixture.controller.accounts.state()} actions={fixture.actions} writable t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.poolTitle) }))
-    const bar = screen.getByRole('progressbar', { name: `Primary ${en.usage_rolling}` })
-    expect(bar.getAttribute('aria-valuenow')).toBe('10')
-    expect(bar.getAttribute('data-level')).toBe('ok')
-    expect(bar.querySelectorAll('span')).toHaveLength(1)
-    expect((bar.firstElementChild as HTMLElement).style.width).toBe('10%')
-    fixture.controller.dispose()
-  })
-
-  it('separates identity header from the bottom edge bar when folded and splits management above Bento quotas when open', async () => {
+  it('never renders cached quota in a folded or expanded row', async () => {
     const fixture = setup()
     await fixture.controller.accounts.refresh()
     const state = fixture.controller.accounts.state()
-    const row = () => document.querySelector('[data-account-row="ACCOUNT_A"]') as HTMLElement
-    const main = () => row().querySelector('[data-account-main]') as HTMLElement
-    const { unmount } = render(<AccountsCard state={state} actions={fixture.actions} writable t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.poolTitle) }))
-    expect(within(main()).getByText('Primary').getAttribute('title')).toBe('Primary')
-    expect(within(row()).getByRole('progressbar', { name: `Primary ${en.usage_rolling}` })).toBeTruthy()
-    fireEvent.click(within(main()).getByRole('button', { name: t('accountsDetails', { name: 'Primary' }) }))
-    const detail = row().querySelector('[data-account-detail]') as HTMLElement
-    const manage = detail.querySelector('[data-account-manage]') as HTMLElement
-    const quotas = detail.querySelector('[data-account-quotas]') as HTMLElement
-    expect(Boolean(manage.compareDocumentPosition(quotas) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
-    expect(within(quotas).getAllByRole('progressbar')).toHaveLength(3)
-    expect(within(row()).getAllByRole('progressbar')).toHaveLength(3)
-    unmount()
-    render(<AccountsCard state={{ ...state, entries: state.entries.map(entry => ({ ...entry, usage: undefined, loading: true })) }}
-      actions={fixture.actions} writable t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.poolTitle) }))
-    expect(within(main()).getByText('Primary')).toBeTruthy()
-    expect(screen.getAllByText(en.usageLoading)).toHaveLength(2)
-    fixture.controller.dispose()
-  })
-
-  it('turns the row bar amber at 80% and red once the window is spent', async () => {
-    const fixture = setup()
-    await fixture.controller.accounts.refresh()
-    const state = fixture.controller.accounts.state()
-    const level = (rolling: GoUsage['rolling']): string | null => {
-      render(<AccountsCard state={{ ...state, entries: [{ ...state.entries[0]!, usage: { ...usage('ACCOUNT_A'), rolling } }] }}
-        actions={fixture.actions} writable t={t} />)
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(en.poolTitle) }))
-      const found = screen.getByRole('progressbar', { name: `Primary ${en.usage_rolling}` }).getAttribute('data-level')
-      cleanup()
-      return found
-    }
-    expect(level({ status: 'ok', percent: 79, resetsAt: window.resetsAt })).toBe('ok')
-    expect(level({ status: 'ok', percent: 80, resetsAt: window.resetsAt })).toBe('high')
-    expect(level({ status: 'rate-limited', percent: 100, resetsAt: window.resetsAt })).toBe('limited')
+    render(<AccountsCard state={{ ...state, entries: state.entries.map(entry => ({ ...entry, usage: usage(entry.apiKeyEnv) })) }}
+      actions={fixture.actions} writable t={t} defaultOpen />)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t('accountsDetails', { name: 'Primary' }) }))
+    expect(document.querySelector('[data-account-manage]')).toBeTruthy()
+    expect(document.querySelector('[data-account-quotas]')).toBeNull()
     fixture.controller.dispose()
   })
 
@@ -1184,31 +1117,6 @@ describe("account pool cards and quota rows", () => {
     fireEvent.click(within(row).getByRole('button', { name: en.accountRename }))
     expect(within(row).getByLabelText(en.accountName)).toBeTruthy()
     expect(screen.queryByRole('button', { name: en.accountAdd })).toBeNull()
-    fixture.controller.dispose()
-  })
-
-  it('publishes loading and unconfigured rows before any slow usage read settles, then updates each row as it settles', async () => {
-    const fixture = setup()
-    fixture.secrets.delete('ACCOUNT_B')
-    const pending = Promise.withResolvers<GoUsage>()
-    fixture.read.mockImplementation(() => pending.promise)
-    const store = fixture.controller.inject().hooks.opencodeGo
-    const refreshing = fixture.controller.accounts.refresh()
-    await vi.waitFor(() => { expect(fixture.read).toHaveBeenCalledWith('ACCOUNT_A') })
-    const [a, b] = store.getSnapshot().accounts.entries
-    expect(a).toMatchObject({ apiKeyEnv: 'ACCOUNT_A', configured: true, loading: true })
-    expect(a!.usage).toBeUndefined()
-    expect(b).toMatchObject({ apiKeyEnv: 'ACCOUNT_B', configured: false })
-    render(<AccountsCard state={store.getSnapshot().accounts} actions={fixture.actions} writable t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.poolTitle) }))
-    expect(screen.getAllByText(en.usageLoading).length).toBeGreaterThan(0)
-    expect(screen.queryByText(en.usageUnavailable)).toBeNull()
-    expect(screen.getByText(en.keyMissing)).toBeTruthy()
-    pending.resolve(usage('ACCOUNT_A', 42))
-    await refreshing
-    const settled = store.getSnapshot().accounts.entries[0]!
-    expect(settled).toMatchObject({ configured: true, usage: { rolling: { percent: 42 } } })
-    expect(settled.loading).toBeFalsy()
     fixture.controller.dispose()
   })
 
@@ -1250,35 +1158,9 @@ describe("account pool cards and quota rows", () => {
     const reads = fixture.read.mock.calls.length
     expect(await fixture.actions.renameAccount('ACCOUNT_A', 'Renamed')).toBe(true)
     expect(fixture.read.mock.calls.length).toBe(reads)
-    expect(fixture.controller.accounts.state().entries[0]).toMatchObject({ name: 'Renamed', usage: { source: 'ACCOUNT_A' } })
+    expect(fixture.controller.accounts.state().entries[0]).toMatchObject({ name: 'Renamed', configured: true })
     fixture.controller.dispose()
   })
-  it('keeps previous quota only for a retryable error naming the same credential source', async () => {
-    const fixture = setup()
-    await fixture.controller.accounts.refresh()
-    const error = (source: string) => Object.assign(new Error('temporarily unavailable'), {
-      code: 'opencode-go/usage-unavailable', details: { source, retryable: true, retainPrevious: true },
-    })
-    fixture.read.mockImplementation(async ref => { throw error(ref) })
-    await fixture.controller.accounts.refresh()
-    expect(fixture.controller.accounts.state().entries.every(entry => entry.stale && entry.usage?.rolling.percent === 10)).toBe(true)
-    fixture.read.mockImplementation(async () => { throw error('DIFFERENT_KEY') })
-    await fixture.controller.accounts.refresh()
-    expect(fixture.controller.accounts.state().entries.every(entry => entry.failed && !entry.usage)).toBe(true)
-  })
-
-  it('drops an older quota response after a newer refresh has completed', async () => {
-    const fixture = setup()
-    const pending = Promise.withResolvers<GoUsage>()
-    fixture.read.mockImplementationOnce(() => pending.promise)
-    const older = fixture.controller.accounts.refresh()
-    await vi.waitFor(() => expect(fixture.read).toHaveBeenCalledWith('ACCOUNT_A'))
-    await fixture.controller.accounts.refresh()
-    pending.resolve(usage('ACCOUNT_A', 99))
-    await older
-    expect(fixture.controller.accounts.state().entries[0]?.usage?.rolling.percent).toBe(10)
-  })
-
   it('reuses an operation id after uncertain delivery but retires it after a reset or success', async () => {
     const { actions, execute } = setup()
     execute.mockResolvedValueOnce('unknown').mockResolvedValueOnce('unknown')
@@ -1305,7 +1187,7 @@ describe("account pool cards and quota rows", () => {
     expect(await actions.replaceAccountKey('ACCOUNT_B', 'replacement')).toBe(true)
     await vi.waitFor(() => expect(controller.accounts.state().refreshing).toBe(false))
     expect(credentials.describe).toHaveBeenCalledTimes(1)
-    expect(read.mock.calls).toEqual([['ACCOUNT_B']])
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('waits for the updated duplicate markers when disabling the previous key owner', async () => {

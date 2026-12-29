@@ -86,16 +86,26 @@ try {
   await new Promise(resolve => setImmediate(resolve))
 
   for (const name of [
-    'settings.section',
-    'settings.section.icon',
-    'settings.models.footer',
-    'sidebar.footer.action',
-    'shell.overlay',
+    'plugins.bundle.config',
     'conversation.composer.dock',
     'conversation.input.right',
   ]) {
     assert.ok(slots.has(name), 'missing slot injection on DSH ' + version + ': ' + name)
   }
+
+  assert.equal(registrations.get('plugins.bundle.config')?.key, 'dsh-opencode-go')
+  assert.ok(!Array.from(slots).some(name => name.startsWith('settings.')))
+  assert.ok(!slots.has('sidebar.footer.action') && !slots.has('shell.overlay'))
+  assert.equal(registrations.get('conversation.input.right').id, 'opencode-go-account')
+  let opened
+  ctx.provide('pluginNavigation', { openBundle: name => { opened = name } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(registrations.get('settings.models.footer')?.id, 'dsh-opencode-go-settings-link')
+  registrations.get('settings.models.footer').inject().open()
+  assert.equal(opened, 'dsh-opencode-go')
+  opened = undefined
+  assert.equal(registrations.get('conversation.composer.dock').inject('smoke-session').openSettings(), true)
+  assert.equal(opened, 'dsh-opencode-go')
 
   // Exercise associated service lookup through Cordis (remote.x on 0.3, remote:x on 0.4).
   const dock = registrations.get('conversation.composer.dock')

@@ -189,9 +189,7 @@ declare const en: {
   analyticsLagHint: string;
   analyticsKicker: string;
   nav: string;
-  modelsEntryOpen: string;
-  modelsEntryHint: string;
-  modelsEntryUnavailable: string;
+  openPlugin: string;
   titleLabel: string;
   starProject: string;
   starProjectTitle: string;
@@ -333,8 +331,6 @@ declare const en: {
   modelBudgetContextPresetsAria: string;
   modelBudgetSave: string;
   modelBudgetCompactionNote: string;
-  modelBudgetSaved: string;
-  modelBudgetResetDone: string;
   modelBudgetSaveFailed: string;
   modelBudgetReset: string;
   modelBudgetResetAria: string;

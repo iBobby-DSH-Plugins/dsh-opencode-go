@@ -83,14 +83,7 @@ export class SectionAccounts {
     return {
       entries: visibleAccounts(config).map(account => {
         const meta = this.accountRows.get(account.apiKeyEnv)
-        if (!meta?.configured || account.enabled === false) return { ...account, ...meta }
-        const { reading, failure, stale, refreshing } = this.services.usage.getSnapshot(account.apiKeyEnv)
-        const failed = Boolean(failure || stale)
-        return {
-          ...account, ...meta, ...reading, loading: refreshing, failed,
-          ...(failed && reading ? { stale: true } : {}),
-          ...(failure?.message ? { problem: failure.message } : {}),
-        }
+        return { ...account, ...meta }
       }),
       mode: accountModeOf(config),
       activeRef: previewRefOf(config),
@@ -132,7 +125,7 @@ export class SectionAccounts {
     if (this.accountsLoaded) void this.refresh(false)
   }
 
-  async refresh(force = true): Promise<void> {
+  async refresh(_force = true): Promise<void> {
     if (this.disposed) return
     this.accountsLoaded = true
     this.refreshPool()
@@ -149,16 +142,11 @@ export class SectionAccounts {
         return
       }
       this.accountFailure = undefined
-      const reads: Promise<GoUsage>[] = []
-      for (const { apiKeyEnv: ref, enabled } of accounts) {
+      for (const { apiKeyEnv: ref } of accounts) {
         const info = described.value[ref]
         this.accountRows.set(ref, { configured: !!info?.configured, writable: info?.writable ?? true })
-        if (enabled === false) continue
-        if (info?.configured) reads.push(this.services.usage.readAccount(ref, force))
-        else if (this.services.usage.getSnapshot(ref).reading) this.services.usage.invalidate(ref)
       }
       this.publish()
-      await Promise.allSettled(reads)
     } catch (error) {
       if (epoch === this.accountEpoch) {
         this.accountFailure = 'read'

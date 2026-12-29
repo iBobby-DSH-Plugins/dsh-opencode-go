@@ -98,7 +98,14 @@ export class GoUsageService extends TypertRemoteService {
     return this.readRef(ref)
   }
 
-  private async readRef(ref?: string): Promise<GoUsage> {
+  /** Host-only registry read. The existing identity checks own credential and gateway selection. */
+  async readQuota(ref: string, signal: AbortSignal): Promise<GoUsage> {
+    signal.throwIfAborted()
+    if (!this.options.accountRefs?.().includes(ref)) throw this.cancelled()
+    return this.readRef(ref, signal)
+  }
+
+  private async readRef(ref?: string, signal?: AbortSignal): Promise<GoUsage> {
     const identity = await this.identities.resolve(ref)
     const { source } = identity
     const shared = this.pending.get(source)
@@ -107,7 +114,7 @@ export class GoUsageService extends TypertRemoteService {
       if (this.identities.disposed || identity.controller.signal.aborted) throw this.cancelled(source)
       return usage
     }
-    const pending = this.fetchUsage(identity)
+    const pending = this.fetchUsage(identity, signal)
     void pending.catch(() => {})
     this.pending.set(source, pending)
     try {
@@ -120,9 +127,9 @@ export class GoUsageService extends TypertRemoteService {
     }
   }
 
-  private async fetchUsage({ baseURL, key, source, proxyURL, controller }: AccountIdentity): Promise<GoUsage> {
+  private async fetchUsage({ baseURL, key, source, proxyURL, controller }: AccountIdentity, caller?: AbortSignal): Promise<GoUsage> {
     const endpoint = diagnosticURL(`${baseURL}/usage`)
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000), ...(caller ? [caller] : [])])
     let result: Awaited<ReturnType<typeof fetchJsonResponse>>
     try {
       result = await fetchJsonResponse(`${baseURL}/usage`, {

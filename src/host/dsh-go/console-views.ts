@@ -240,73 +240,6 @@ const scopeLine = (): Node => ({
   style: { size: 'caption' },
 })
 
-const quotaTab = (t: Copy, session: boolean, count: number, enabledCount: number): Node => {
-  if (count === 0) {
-    return {
-      label: t.quotaTab,
-      children: [tabBody([
-        {
-          type: 'emptyState',
-          icon: 'wallet',
-          title: t.quotaEmptyTitle,
-          message: t.quotaEmptyMessage,
-          action: { label: t.refreshView, action: 'refresh-view', icon: 'refresh' },
-        },
-      ])],
-    }
-  }
-  return {
-    label: t.quotaTab,
-    children: [tabBody([
-      card([
-        {
-          type: 'row',
-          style: { gap: 'S', align: 'center' },
-          children: [
-            {
-              type: 'text',
-              text: { $: 'data.accountLabel' },
-              style: { size: 'subtitle', weight: 'semibold' },
-            },
-            {
-              type: 'tag',
-              text: { $: 'data.poolSummaryTag' },
-              tone: { $: 'data.poolSummaryTone' },
-            },
-          ],
-        },
-        scopeLine(),
-        ...enabledCount > 1
-          ? [{ type: 'select', label: t.previewLabel, bind: 'data.previewAccountId', options: { $: 'data.previewOptions' }, onChange: 'preview-account' as const }]
-          : [],
-      ], 'tinted'),
-      card([
-        noticeLine('data.quotaNotice', 'data.quotaNoticeStyle'),
-        {
-          type: 'row',
-          style: { columns: [1, 1, 1], gap: 'S' },
-          children: [
-            { type: 'progress', shape: 'ring', label: t.fiveHour, value: { $: 'data.quota.0.percent' }, caption: { $: 'data.quota.0.ringCaption' }, tone: { $: 'data.quota.0.tone' } },
-            { type: 'progress', shape: 'ring', label: t.weekly, value: { $: 'data.quota.1.percent' }, caption: { $: 'data.quota.1.ringCaption' }, tone: { $: 'data.quota.1.tone' } },
-            { type: 'progress', shape: 'ring', label: t.monthly, value: { $: 'data.quota.2.percent' }, caption: { $: 'data.quota.2.ringCaption' }, tone: { $: 'data.quota.2.tone' } },
-          ],
-        },
-        { type: 'divider' },
-        { type: 'keyValue', items: { $: 'data.quotaResets' } },
-      ]),
-      {
-        type: 'actions',
-        items: [
-          { label: t.refreshQuota, action: 'refresh-quota', icon: 'refresh' },
-          ...enabledCount > 1 && session
-            ? [{ label: t.accountSetSession, action: 'switch-preview' as const, icon: 'account' }]
-            : [],
-        ],
-      },
-    ])],
-  }
-}
-
 const accountGroups = (t: Copy): Node[] => [
   {
     label: t.accountRename,
@@ -466,7 +399,6 @@ const settingsTab = (t: Copy): Node => ({
       noticeLine('data.settingsNotice', 'data.settingsNoticeStyle'),
       { type: 'toggle', label: t.settingsEnabled, bind: 'data.settings.enabled', onChange: 'settings-enabled' },
       { type: 'segmented', label: t.settingsTransport, bind: 'data.settings.transport', options: { $: 'data.transportOptions' }, onChange: 'settings-transport' },
-      { type: 'toggle', label: t.settingsStrip, bind: 'data.settings.showComposerQuota', onChange: 'settings-strip' },
     ]),
     card([
       {
@@ -495,11 +427,11 @@ export function consoleViews(counts: () => { total: number; enabled: number; sin
   const viewFor = (full: boolean) => (scope: unknown, caps?: Caps) => {
     const session = isScope(scope) && typeof scope.sessionId === 'string' && scope.sessionId.length > 0
     const t = COPY[language(caps?.locale)]
-    const { total, enabled, single } = counts()
+    const { total, single } = counts()
     const accounts = accountsTab(t, session, total, single)
     return {
       v: 2, type: 'tabs', accent: 'app',
-      items: full ? [quotaTab(t, session && !single, total, enabled), accounts, modelsTab(t), settingsTab(t)] : [accounts],
+      items: full ? [accounts, modelsTab(t), settingsTab(t)] : [accounts],
     } satisfies PanelView<ConsoleAction>
   }
   return { consoleView: viewFor(true), accountsView: viewFor(false) }

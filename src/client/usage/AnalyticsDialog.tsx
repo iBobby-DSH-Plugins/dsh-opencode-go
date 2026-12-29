@@ -9,7 +9,7 @@ import css from './AnalyticsDialog.module.css'
 import { type AnalyticsDashboardDataProps, useAnalyticsData, errorText } from './analytics-data.ts'
 import { AnalyticsIcon } from './AnalyticsIcons.tsx'
 import { AccountSelect } from '../AccountSelect.tsx'
-import { OverviewBand, QuotaPanel } from './AnalyticsSummary.tsx'
+import { OverviewBand } from './AnalyticsSummary.tsx'
 import { AnalyticsTrend } from './AnalyticsTrend.tsx'
 import { AnalyticsModels } from './AnalyticsModels.tsx'
 
@@ -46,8 +46,6 @@ export function AnalyticsDashboard(props: AnalyticsDashboardProps) {
   const locale = getLocale?.()
   const {
     accountRef,
-    accountName,
-    accountEnabled,
     setSelected,
     range,
     setRange,
@@ -55,14 +53,10 @@ export function AnalyticsDashboard(props: AnalyticsDashboardProps) {
     key,
     report,
     error,
-    quota,
     loading,
     refresh,
   } = useAnalyticsData(props)
   const HeadingTag = variant === 'page' ? 'h2' : 'h1'
-  const currentQuota = accountEnabled && quota?.reading && !quota.failure ? quota.reading.usage : null
-  const quotaFailed = accountEnabled && Boolean(quota?.failure)
-  const showQuotaSlot = currentQuota !== null || quotaFailed
   const statusText = report
     ? `${t('analyticsRefreshed')} ${formatDateTime(report.generatedAt, locale, { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })} UTC`
     : ''
@@ -174,23 +168,9 @@ export function AnalyticsDashboard(props: AnalyticsDashboardProps) {
         <OverviewBand
           report={report}
           range={range}
-          quota={currentQuota}
-          quotaFailed={quotaFailed}
-          showQuotaSlot={showQuotaSlot}
-          accountName={accountName}
           t={t}
           locale={locale}
         />
-      ) : showQuotaSlot ? (
-        <section className={css.quotaStandalone} aria-label={t('analyticsQuota')}>
-          <QuotaPanel
-            quota={currentQuota}
-            quotaFailed={quotaFailed}
-            accountName={accountName}
-            t={t}
-            locale={locale}
-          />
-        </section>
       ) : null}
 
       {report ? (

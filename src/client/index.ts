@@ -5,31 +5,25 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { mountPluginStyles } from './plugin-styles.ts'
-import { ComposerUsage } from './usage/ComposerUsage.tsx'
-import { forgetQuotaPeriod } from './usage/SidebarQuotaCard.tsx'
+import { ComposerUsage, type ComposerUsageProps } from './usage/ComposerUsage.tsx'
 import { createConversationUsage } from './usage/ConversationUsage.tsx'
 import { hostSchemeOf } from './theme/host-scheme.ts'
 import { createGoRemotes, createUsageWatcher } from './remotes.ts'
 import { PROFILE_ENTRY_ID, goRemote } from '../shared/contracts.ts'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
-import { OpencodeGoSection, type OpencodeGoSectionInjected } from './settings/Section.tsx'
+import { OpenCodeGoLink, OpencodeGoSection, type OpencodeGoSectionInjected } from './settings/Section.tsx'
 import { GoRowIcon } from './GoMark.tsx'
 import { GoPage } from './pages/Page.tsx'
 import { setPageTab } from './pages/nav.ts'
 import type { PageInjected, PageTab } from './pages/types.ts'
-import { PAGE_PANEL_ID, PAGE_SIDEBAR_ORDER, SETTINGS_SECTION_ID, SHELL_OVERLAY_SLOT } from './host-slots.ts'
+import { BUNDLE_NAME, PAGE_PANEL_ID, PAGE_SIDEBAR_ORDER } from './host-slots.ts'
 import { isDshGoIslandContext, watchDshGoIsland } from './dsh-go-context.ts'
-import { installSettingsNavIcon } from './settings/NavIcon.tsx'
-import { openOpencodeGoSettings } from './settings/navigation.ts'
-import { installSettingsModelsEntry } from './settings/ModelsEntry.tsx'
-import { createSidebarQuotaPlacement } from './usage/sidebar-quota-placement.ts'
 import {
   OpencodeGoSectionController,
   type OpencodeGoSettings,
 } from './settings/controller.ts'
 import { en, zh, type OpencodeGoKey } from './i18n/index.ts'
 import type { UsagePillProps } from './usage/UsagePill.tsx'
-import { SidebarQuota, SidebarQuotaOverlay, type SidebarQuotaProps } from './usage/SidebarQuota.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -72,10 +66,10 @@ function mountWeb(ctx: Context, settings: ConfigForm<OpencodeGoSettings>, mounte
   ctx.effect(() => () => controller.dispose())
 
   ctx.effect(() => ctx.remote.$on('credentials/reference-updated', ref => {
-    forgetQuotaPeriod(ref)
     controller.accounts.refreshCredential(ref)
   }))
 
+  let navigation: Context['pluginNavigation'] | undefined
   let layout: Context['layout'] | undefined
   ctx.inject(['layout'], child => {
     layout = child.layout
@@ -92,26 +86,27 @@ function mountWeb(ctx: Context, settings: ConfigForm<OpencodeGoSettings>, mounte
   const hostScheme = hostSchemeOf(ctx)
   const face = () => ({ ...controller.inject(), hostScheme, t, getLocale, probeConnection })
   const page = registerSidebarPage(ctx, () => ({ ...face(), readers, openPage }), () => layout, settings)
-  const placement = createSidebarQuotaPlacement()
   const { activeConversation, ConversationUsage } = createConversationUsage(remote.sessions, settings)
   const usageProps: Omit<UsagePillProps, 'directory'> = {
     ...readers, settings, getLocale, hostScheme,
     openUsagePage: accountRef => openPage('usage', accountRef),
     t: (key, params) => t(key as OpencodeGoKey, params),
   }
-  const sidebarProps: Omit<SidebarQuotaProps, 'wide' | 'surface'> = {
-    ...usageProps, activeConversation, placement,
-    readPool: async () => {
-      const result = await remote.readPool()
-      if (!result.ok) throw result.error
-      return result.value
-    },
+  const composerProps: Pick<ComposerUsageProps, 'describeCredentials' | 'openSettings'> = {
     describeCredentials: async refs => {
       const result = await remote.describeCredentials([...refs])
       if (!result.ok) throw result.error
       return result.value
     },
-    openSettings: () => openOpencodeGoSettings({ label: t('nav') }),
+    openSettings: () => {
+      if (!navigation) return false
+      try {
+        navigation.openBundle(BUNDLE_NAME)
+        return true
+      } catch {
+        return false
+      }
+    },
   }
 
   const pageOpen = {
@@ -124,27 +119,21 @@ function mountWeb(ctx: Context, settings: ConfigForm<OpencodeGoSettings>, mounte
   // A late native island withdraws every Web contribution together.
   const slots = new Set([
     page.dispose,
-    installSettingsNavIcon(ctx),
-    installSettingsModelsEntry(ctx, () => ({
-      open: t('modelsEntryOpen'), hint: t('modelsEntryHint'), unavailable: t('modelsEntryUnavailable'),
-    }), () => t('nav'), hostScheme),
-    ctx.slots.inject('settings.section', () => ctx.slots.register({
-      name: 'settings.section', id: SETTINGS_SECTION_ID, order: 20, label: () => t('nav'),
+    ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+      name: 'plugins.bundle.config', key: BUNDLE_NAME,
       inject: () => ({ ...face(), ...(page.registered() ? { openPage } : {}), pageOpen }),
     }, OpencodeGoSection)),
-    ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-      name: 'sidebar.footer.action', id: 'opencode-go-sidebar-quota', order: 1000,
-      inject: () => ({ ...sidebarProps, surface: 'docked' as const }),
-    }, SidebarQuota)),
-    ctx.slots.inject(SHELL_OVERLAY_SLOT, () => {
-      const dispose = ctx.slots.register({
-        name: SHELL_OVERLAY_SLOT, id: 'opencode-go-sidebar-quota-overlay', order: 1000,
-        inject: () => sidebarProps,
-      }, SidebarQuotaOverlay)
-      placement.setOverlayReady(true)
-      return () => { placement.setOverlayReady(false); dispose() }
-    }),
   ])
+  ctx.inject(['pluginNavigation'], child => {
+    if (isDshGoIslandContext()) return
+    navigation = child.pluginNavigation
+    const dispose = child.slots.inject('settings.models.footer', () => child.slots.register({
+      name: 'settings.models.footer', id: 'dsh-opencode-go-settings-link', order: 110,
+      inject: () => ({ t, open: () => child.pluginNavigation.openBundle(BUNDLE_NAME) }),
+    }, OpenCodeGoLink))
+    slots.add(dispose)
+    child.effect(() => () => { slots.delete(dispose); navigation = undefined })
+  })
   ctx.inject(['remote.opencodeGoSessionUsage'], child => {
     if (isDshGoIslandContext()) return
     const watchSessionUsage = createUsageWatcher(child, mounted)
@@ -155,7 +144,7 @@ function mountWeb(ctx: Context, settings: ConfigForm<OpencodeGoSettings>, mounte
     }
     const dispose = child.slots.inject('conversation.composer.dock', () => child.slots.register({
       name: 'conversation.composer.dock', id: 'opencode-go-composer-usage', order: 1000,
-      inject: sessionId => ({ ...sidebarProps, sessionId: String(sessionId), readSessionUsage, watchSessionUsage }),
+      inject: sessionId => ({ ...usageProps, ...composerProps, activeConversation, sessionId: String(sessionId), readSessionUsage, watchSessionUsage }),
     }, ComposerUsage))
     slots.add(dispose)
     child.effect(() => () => { slots.delete(dispose) })
@@ -163,7 +152,7 @@ function mountWeb(ctx: Context, settings: ConfigForm<OpencodeGoSettings>, mounte
   ctx.inject(['modelDirectories'], child => {
     if (isDshGoIslandContext()) return
     const dispose = child.slots.inject('conversation.input.right', () => child.slots.register({
-      name: 'conversation.input.right', id: 'opencode-go-usage', order: 1000,
+      name: 'conversation.input.right', id: 'opencode-go-account', order: 1000,
       inject: sessionId => ({
         ...usageProps, sessionId: String(sessionId), directory: child.modelDirectories.directoryFor(sessionId as SessionId).store,
       }),
